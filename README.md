@@ -23,7 +23,7 @@ The full specification is the Master Build Document (MBD), kept outside this rep
 | `specs` | One slice of the MBD per module: what to build and what to defer. |
 | `packs` | Starter Domain Packs (empty until week 6). |
 | `evals` | Golden evaluation sets (empty until week 3). |
-| `deploy/compose` | Local stack: PostgreSQL with pgvector, Neo4j, Redis, MinIO, Keycloak. |
+| `deploy/compose` | Local stack (PostgreSQL with pgvector, Neo4j, Redis, MinIO, Keycloak) and the stack for deployed environments. |
 | `deploy/helm` | Helm chart (placeholder until week 12). |
 | `tools` | Repository checks. |
 
@@ -50,6 +50,11 @@ make web         # web app on http://localhost:5173
 ```
 
 `GET /healthz/ready` on either back end lists its modules and their status.
+
+## Environments and pipelines
+
+Three environments: `dev` (every push to `main`), `civic` and `prod` (manual promotion of a tested image).
+Setup, promotion and rollback are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Rules that are never broken
 

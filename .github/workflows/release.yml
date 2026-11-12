@@ -1,0 +1,66 @@
+name: release
+
+# Every push to main: run CI, build the three images once, deploy them to dev.
+# The same images are later promoted to civic and prod with the deploy workflow; they are never rebuilt.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: eurus-control
+            context: .
+            dockerfile: apps/control/Dockerfile
+          - name: eurus-ai
+            context: apps/ai
+            dockerfile: apps/ai/Dockerfile
+          - name: eurus-web
+            context: .
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to the GitHub container registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          image="ghcr.io/${OWNER,,}/${{ matrix.name }}"
+          docker build \
+            -f "${{ matrix.dockerfile }}" \
+            -t "$image:${{ github.sha }}" \
+            -t "$image:main" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            "${{ matrix.context }}"
+          docker push "$image:${{ github.sha }}"
+          docker push "$image:main"
+
+  deploy-dev:
+    needs: images
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      image_tag: ${{ github.sha }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read

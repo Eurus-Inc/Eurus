@@ -1,0 +1,29 @@
+# Edge of a deployed environment: serves the web app and routes API calls to the two back ends.
+# Set EURUS_SITE_ADDRESS to a domain name to get automatic HTTPS; the default is plain HTTP on port 80.
+{$EURUS_SITE_ADDRESS::80} {
+	encode gzip
+
+	# Internal APIs are never reachable from outside.
+	handle /internal/* {
+		respond 404
+	}
+
+	@ai path /api/v1/chat* /api/v1/ingestion* /api/v1/search* /api/v1/models* /api/v1/evaluations* /api/v1/domains* /api/v1/graph* /api/v1/runs* /api/v1/connectors*
+	handle @ai {
+		reverse_proxy ai-api:8090
+	}
+
+	handle /api/* {
+		reverse_proxy control:8080
+	}
+
+	handle /healthz/* {
+		reverse_proxy control:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

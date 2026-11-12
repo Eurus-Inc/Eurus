@@ -1,0 +1,106 @@
+# Deployed environments (dev, civic, prod). One host per environment.
+# The deploy workflow copies this file to /opt/eurus on the host and runs it with:
+#   EURUS_IMAGE_OWNER   GitHub owner of the images, lower case
+#   EURUS_IMAGE_TAG     image tag to run (a commit SHA)
+# Everything else comes from /opt/eurus/.env on the host (see docs/DEPLOYMENT.md).
+# Keycloak is added here when sign-in is built (week 1 of the build plan).
+name: eurus
+
+x-app-env: &app-env
+  EURUS_PLATFORM_ENVIRONMENT: ${EURUS_ENVIRONMENT:?set in /opt/eurus/.env}
+  EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:${POSTGRES_PASSWORD:?}@postgres:5432/eurus
+  EURUS_PLATFORM_REDIS_URL: redis://redis:6379/0
+  EURUS_PLATFORM_NEO4J_URL: bolt://neo4j:7687
+  EURUS_PLATFORM_NEO4J_USER: neo4j
+  EURUS_PLATFORM_NEO4J_PASSWORD: ${NEO4J_PASSWORD:?}
+  EURUS_PLATFORM_OBJECT_ENDPOINT: http://minio:9000
+  EURUS_PLATFORM_OBJECT_ACCESS_KEY: eurus
+  EURUS_PLATFORM_OBJECT_SECRET_KEY: ${MINIO_PASSWORD:?}
+
+services:
+  web:
+    image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-web:${EURUS_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      EURUS_SITE_ADDRESS: ${EURUS_SITE_ADDRESS:-:80}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddydata:/data
+    depends_on: [control, ai-api]
+
+  control:
+    image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-control:${EURUS_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      EURUS_CONTROL_PORT: "8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ai-api:
+    image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-ai:${EURUS_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      EURUS_AI_ROLE: api
+      EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY: ${EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY:-}
+      EURUS_MODEL_GATEWAY_OPENAI_API_KEY: ${EURUS_MODEL_GATEWAY_OPENAI_API_KEY:-}
+      EURUS_MODEL_GATEWAY_GEMINI_API_KEY: ${EURUS_MODEL_GATEWAY_GEMINI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  ai-worker:
+    image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-ai:${EURUS_IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      EURUS_AI_ROLE: worker
+      EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY: ${EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY:-}
+      EURUS_MODEL_GATEWAY_OPENAI_API_KEY: ${EURUS_MODEL_GATEWAY_OPENAI_API_KEY:-}
+      EURUS_MODEL_GATEWAY_GEMINI_API_KEY: ${EURUS_MODEL_GATEWAY_GEMINI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eurus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: eurus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eurus -d eurus"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?}
+    volumes:
+      - neo4jdata:/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: eurus
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?}
+    volumes:
+      - miniodata:/data
+
+volumes:
+  pgdata:
+  neo4jdata:
+  miniodata:
+  caddydata:

@@ -1,0 +1,76 @@
+# Environments and pipelines
+
+## Environments
+
+| Environment | Purpose | How it is deployed |
+|---|---|---|
+| `dev` | Latest `main`, for daily integration | Automatically, on every push to `main` |
+| `civic` | Dedicated environment for the Civic client | Manually, by choosing an image tag |
+| `prod` | Production | Manually, by choosing an image tag, after reviewer approval |
+
+Each environment is one host running the stack in `deploy/compose/docker-compose.deploy.yml`:
+web (Caddy), control, ai-api, ai-worker, PostgreSQL, Neo4j, Redis and MinIO.
+
+## Pipelines
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci` | Every pull request | Boundary check, build, tests (Node and Python) |
+| `release` | Push to `main` | Runs `ci`, builds the three images once, pushes them to the GitHub container registry tagged with the commit SHA, deploys to `dev` |
+| `deploy` | Manual, or called by `release` | Deploys one image tag to one environment and checks `/healthz/ready` |
+
+Images are built once and promoted: the tag tested in `dev` is the tag deployed to `civic` and `prod`.
+
+**Promote a release:** Actions → `deploy` → Run workflow → choose the environment and paste the full commit SHA.
+
+**Roll back:** run `deploy` again with the previous commit SHA.
+
+## One-time setup in GitHub
+
+Repository → Settings → Environments. Create `dev`, `civic` and `prod` (GitHub also creates each one the
+first time a deployment to it runs). On each environment set:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DEPLOY_HOST` | Host name or IP address of the environment's server |
+| Variable | `DEPLOY_USER` | SSH user on that server, member of the `docker` group |
+| Variable | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, after checking the fingerprint |
+| Secret | `DEPLOY_SSH_KEY` | Private key of a deploy-only SSH key pair, one pair per environment |
+
+Until `DEPLOY_HOST` is set, the deploy job for that environment finishes with a warning and deploys nothing.
+
+Protection to add:
+
+- `prod`: required reviewers; deployment branches limited to `main`.
+- `civic`: deployment branches limited to `main`.
+- Branch `main`: require a pull request and the `ci` checks before merging.
+
+Environment protection rules on a private repository need a paid GitHub plan.
+
+## One-time setup on each server
+
+1. Install Docker Engine with the Compose plugin.
+2. Create `/opt/eurus`, owned by the deploy user, and add the deploy public key to that user's `authorized_keys`.
+3. Create `/opt/eurus/.env` (mode 600). Use different passwords in every environment:
+
+   ```
+   EURUS_ENVIRONMENT=dev
+   EURUS_SITE_ADDRESS=dev.eurus.example
+   POSTGRES_PASSWORD=<generated>
+   NEO4J_PASSWORD=<generated>
+   MINIO_PASSWORD=<generated>
+   EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY=
+   EURUS_MODEL_GATEWAY_OPENAI_API_KEY=
+   EURUS_MODEL_GATEWAY_GEMINI_API_KEY=
+   ```
+
+   Set `EURUS_SITE_ADDRESS` to the environment's domain name for automatic HTTPS, or leave it out for plain HTTP on port 80.
+4. Open ports 80 and 443 to users, and port 22 to GitHub Actions runners only as far as your network allows.
+
+Application secrets stay in `/opt/eurus/.env` on the server. They are never stored in the repository.
+
+## Not yet in place
+
+- Database backups and restore.
+- Keycloak in deployed environments (added with sign-in, week 1 of the build plan).
+- Database migrations as a deploy step (added with the first tables).

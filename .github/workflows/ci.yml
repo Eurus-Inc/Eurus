@@ -1,9 +1,12 @@
 name: ci
 
+# Runs on every pull request, and is called by the release workflow for pushes to main.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   node:
