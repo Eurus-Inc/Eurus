@@ -1,4 +1,4 @@
-.PHONY: install build test check deps-up deps-down control ai web
+.PHONY: install build test check deps-up deps-down vm-up vm-down control ai web
 
 install:
 	npm install
@@ -15,11 +15,24 @@ check:
 	npm run check:boundaries
 	cd apps/ai && uv run ruff check .
 
+# A project-local Docker config avoids credential helpers left over from other Docker installs.
+export DOCKER_CONFIG := $(CURDIR)/.docker-config
+export DOCKER_HOST ?= unix://$(HOME)/.colima/default/docker.sock
+COMPOSE = docker compose -f deploy/compose/docker-compose.yml $(foreach p,$(PROFILES),--profile $(p))
+
+# PostgreSQL + Redis by default. Add groups with PROFILES="storage identity graph".
 deps-up:
-	docker compose -f deploy/compose/docker-compose.yml up -d
+	$(COMPOSE) up -d
 
 deps-down:
-	docker compose -f deploy/compose/docker-compose.yml down
+	docker compose -f deploy/compose/docker-compose.yml --profile storage --profile identity --profile graph --profile apps down
+
+# Start / stop the container VM sized for an 8 GB machine.
+vm-up:
+	colima start --cpu 2 --memory 3 --disk 12
+
+vm-down:
+	colima stop
 
 control:
 	npm run dev --workspace apps/control
