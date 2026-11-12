@@ -19,6 +19,12 @@ Read [README.md](README.md) first. The build order and weekly scope are in [docs
 - Errors are RFC 9457 `application/problem+json` with a code `EUR-<AREA>-nnnn`.
 - IDs are UUIDv7. JSON fields are camelCase; PostgreSQL columns are snake_case.
 - No secrets, real credentials or real personal names in the repository.
+- Commits and pull requests carry no co-author trailer and no AI attribution. Commit under the repository owner's git identity only.
+- Work on a branch and open a pull request. `main` is protected; never push to it directly.
+
+## Before you open a pull request
+
+Run the `pre-pr-review` skill (`.claude/skills/pre-pr-review`).
 
 ## Before you finish
 

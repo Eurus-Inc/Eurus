@@ -1,0 +1,39 @@
+name: security
+
+# Automatic checks that need no human: leaked secrets and known-vulnerable dependencies.
+on:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'   # weekly, Mondays 06:00 UTC, to catch newly published advisories
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Runs the scanner directly (pinned version) over the full history; no marketplace action or licence needed.
+      - name: Scan history for secrets
+        run: |
+          docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.21.2 \
+            detect --source /repo --redact --no-banner --verbose
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v5
+      - name: Node dependencies (high and critical only)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Python dependencies
+        working-directory: apps/ai
+        run: |
+          uv export --frozen --no-dev --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip

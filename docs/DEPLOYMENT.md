@@ -1,5 +1,18 @@
 # Environments and pipelines
 
+## Review automation
+
+| Check | Where | Blocks merging |
+|---|---|---|
+| Boundary check, build, tests, lint | `ci` workflow, every pull request | Yes, once added as required checks |
+| Leaked secrets, vulnerable dependencies | `security` workflow, every pull request and weekly | Yes, once added as required checks |
+| Dependency update pull requests | Dependabot, weekly; minor and patch updates merge themselves when green | Same checks apply |
+| Review of the diff against the Eurus rules, with fixes | `pre-pr-review` skill, run locally before each pull request | No (run by the author) |
+
+Branch protection for a solo owner: require a pull request and the status checks, and set required approvals to **0**.
+GitHub does not let an author approve their own pull request, so a required approval would block every merge.
+Raise it to 1 when a second person joins.
+
 ## Environments
 
 | Environment | Purpose | How it is deployed |
