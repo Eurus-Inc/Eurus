@@ -2,6 +2,14 @@
 
 Read [README.md](README.md) first. The build order and weekly scope are in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
 
+## Where things are
+
+- Why decisions were made: `docs/decisions/`. Architecture, rules and latency practices: `docs/ARCHITECTURE.md`. What is done: `docs/PROGRESS.md`.
+- Skills in `.claude/skills`: `new-module`, `slice-spec`, `add-endpoint`, `record-decision`, `pre-pr-review`. Subagents in `.claude/agents`: `rules-reviewer`, `spec-slicer`.
+- Each app and `contracts/` has its own `CLAUDE.md` with local conventions.
+- Hooks in `.claude/settings.json` block pushes to `main`, force pushes and attribution lines, and re-run the boundary check after edits.
+- Record a decision with the `record-decision` skill; add a line to `docs/PROGRESS.md` when a piece of work finishes.
+
 ## Before changing a module
 
 - Read `specs/<module>.md`. If it still says "Not yet sliced", stop and ask for the slice; do not invent behaviour.

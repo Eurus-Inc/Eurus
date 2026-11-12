@@ -1,0 +1,24 @@
+# Documentation
+
+| Document | What it answers |
+|---|---|
+| [BUILD-PLAN.md](BUILD-PLAN.md) | What are we building in 90 days, in which order, and what is deferred? |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How is the system shaped, what are the rules, and how do we keep it fast and portable? |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | How do the three environments, the pipelines and the review automation work? |
+| [PROGRESS.md](PROGRESS.md) | What has been done, and when? |
+| `decisions/` | Why did we choose what we chose? One short record per decision. |
+
+The full specification is the Master Build Document (MBD), kept outside this repository.
+Per-module extracts are in [`../specs`](../specs).
+
+## Decision records
+
+| # | Decision |
+|---|---|
+| [0001](decisions/0001-monorepo.md) | One monorepo |
+| [0002](decisions/0002-two-apps-nineteen-modules.md) | Two applications with nineteen modules, not nineteen services |
+| [0003](decisions/0003-postgres-and-outbox.md) | PostgreSQL and an outbox table instead of MongoDB and a message broker |
+| [0004](decisions/0004-three-environments.md) | Three environments: dev, civic, prod; build once, promote |
+| [0005](decisions/0005-local-first.md) | Build and test locally first, in a lean container stack |
+| [0006](decisions/0006-language-and-latency-policy.md) | Language policy and how latency is managed |
+| [0007](decisions/0007-solo-review-and-protection.md) | Branch protection and automatic review for a solo owner |

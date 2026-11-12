@@ -6,6 +6,7 @@ Eurus is a multi-tenant Generative-AI platform with two solution lines on one co
 - **Agentic Solution:** AI-designed workflows with human approval, classification and routing.
 
 This repository is the monorepo for the 90-day build described in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
+Start at [docs/README.md](docs/README.md) for architecture, decisions and progress.
 The full specification is the Master Build Document (MBD), kept outside this repository.
 
 > **Status: skeleton.** Both back-end apps start and report their modules. No business endpoint,
