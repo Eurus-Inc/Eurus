@@ -48,7 +48,7 @@ jobs:
         run: |
           echo "::warning::Environment '${{ inputs.environment }}' has no DEPLOY_HOST variable. Nothing was deployed. See docs/DEPLOYMENT.md."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: vars.DEPLOY_HOST != ''
 
       - name: Validate the image tag
