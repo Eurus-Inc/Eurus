@@ -1,0 +1,24 @@
+openapi: 3.1.0
+info:
+  title: Eurus control plane API
+  version: 0.0.0
+  description: Public API of apps/control. Endpoints are added per module, contract first.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz/live:
+    get:
+      summary: Liveness
+      responses:
+        '200':
+          description: The process answers
+  /healthz/ready:
+    get:
+      summary: Readiness and module list
+      responses:
+        '200':
+          description: The app is ready
+components:
+  schemas:
+    Problem:
+      $ref: ../schemas/problem.schema.json

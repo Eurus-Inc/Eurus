@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/cloudevent.schema.json",
+  "title": "Eurus CloudEvent envelope",
+  "description": "CloudEvents 1.0 envelope. Events are thin: IDs, state and counts only. Maximum 64 KB.",
+  "type": "object",
+  "required": ["specversion", "id", "source", "type", "time", "subject", "tenant", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string" },
+    "source": { "type": "string" },
+    "type": { "type": "string", "pattern": "^eurus\\.[a-z_]+\\.[a-z_]+\\.[a-z_]+\\.v[0-9]+$" },
+    "time": { "type": "string", "format": "date-time" },
+    "subject": { "type": "string", "description": "<orgKey>/<entityType>/<id>" },
+    "datacontenttype": { "const": "application/json" },
+    "tenant": { "type": "string", "pattern": "^[a-z0-9]{3,32}$" },
+    "traceparent": { "type": "string" },
+    "actor": { "type": "string" },
+    "sequence": { "type": "string" },
+    "partitionkey": { "type": "string" },
+    "data": { "type": "object" }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "EUR-API-0400": "Validation failed",
+  "EUR-API-0401": "Unauthenticated",
+  "EUR-API-0403": "Forbidden",
+  "EUR-API-0404": "Not found",
+  "EUR-API-0409": "Conflict or operation in progress",
+  "EUR-API-0412": "Precondition failed (ETag)",
+  "EUR-API-0422": "Idempotency key mismatch",
+  "EUR-API-0429": "Rate limited",
+  "EUR-API-0500": "Unexpected error",
+  "EUR-API-0503": "Dependency unavailable",
+  "EUR-API-0504": "Deadline exceeded"
+}

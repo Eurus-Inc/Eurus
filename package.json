@@ -1,0 +1,13 @@
+{
+  "name": "eurus",
+  "private": true,
+  "version": "0.0.0",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/control", "apps/web"],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces --if-present && npm run test:tools",
+    "test:tools": "node --test \"tools/*.test.mjs\"",
+    "check:boundaries": "node tools/check-boundaries.mjs"
+  }
+}

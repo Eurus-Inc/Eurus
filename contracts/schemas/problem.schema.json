@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/problem.schema.json",
+  "title": "Problem",
+  "description": "RFC 9457 problem details, as returned for every error.",
+  "type": "object",
+  "required": ["type", "title", "status", "code"],
+  "properties": {
+    "type": { "type": "string" },
+    "title": { "type": "string" },
+    "status": { "type": "integer" },
+    "detail": { "type": "string" },
+    "instance": { "type": "string" },
+    "code": { "type": "string", "pattern": "^EUR-[A-Z]+-[0-9]{4}$" },
+    "traceId": { "type": "string" },
+    "requestId": { "type": ["string", "null"] },
+    "retryable": { "type": "boolean" },
+    "retryAfterSeconds": { "type": "integer" },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "pointer": { "type": "string" },
+          "code": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}
