@@ -9,3 +9,4 @@ __pycache__/
 .env
 .env.local
 .DS_Store
+.docker-config/contexts/
