@@ -5,5 +5,5 @@ export const tenantInfo: ModuleInfo = {
   mbdService: 'eurus-tenant-service',
   prefixes: ["/api/v1/orgs"],
   spec: 'MBD §6.1',
-  status: 'skeleton',
+  status: 'in_progress',
 };

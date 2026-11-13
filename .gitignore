@@ -10,3 +10,5 @@ __pycache__/
 .env.local
 .DS_Store
 .docker-config/contexts/
+.dev-keys/
+.data/

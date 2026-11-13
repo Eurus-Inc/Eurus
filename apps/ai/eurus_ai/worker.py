@@ -1,27 +1,47 @@
 """Worker role of the AI plane. Run: python -m eurus_ai.worker
 
-The worker will poll the PostgreSQL outbox and run long jobs (ingestion, graph
-build, workflow runs, evaluations). No consumers are registered yet, so it only
-waits for a stop signal.
+Polls the outbox for the events each module consumes (a module lists them in `CONSUMERS`) and runs them.
 """
 
 import asyncio
 import logging
 import signal
 
+from eurus_ai.chassis.db import Database, set_db
+from eurus_ai.chassis.outbox import poll_once
+from eurus_ai.chassis.settings import get_platform_settings, get_settings
+from eurus_ai.modules import MODULES
+
 log = logging.getLogger("eurus_ai.worker")
 
 
 async def run(stop: asyncio.Event) -> None:
-    log.info("eurus-ai worker started; no consumers registered yet")
-    await stop.wait()
-    log.info("eurus-ai worker stopped")
+    db = Database(get_platform_settings().postgres_url)
+    await db.open()
+    set_db(db)
+    consumers = [c for m in MODULES for c in getattr(m, "CONSUMERS", [])]
+    interval = get_settings().outbox_poll_ms / 1000
+    log.info("eurus-ai worker started; consumers: %s", ", ".join(name for name, _, _ in consumers) or "none")
+    try:
+        while not stop.is_set():
+            applied = 0
+            for name, types, handler in consumers:
+                applied += await poll_once(db, name, types, handler)
+            if applied == 0:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=interval)
+                except TimeoutError:
+                    pass
+    finally:
+        await db.close()
+        set_db(None)
+        log.info("eurus-ai worker stopped")
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
-    stop = asyncio.Event()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     loop = asyncio.new_event_loop()
+    stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     try:

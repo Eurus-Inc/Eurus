@@ -123,7 +123,8 @@ export class DatasetService implements OnModuleInit {
         orgKey: ctx.orgKey,
         type: 'eurus.dataset.document.uploaded.v1',
         subject: `${ctx.orgKey}/document/${documentId}`,
-        data: { datasetId, documentId, contentVersion: 1, docType: mediaType },
+        // title and objectKey ride along because the worker has no service credential yet to look them up.
+        data: { datasetId, documentId, contentVersion: 1, docType: mediaType, title: name, objectKey },
       });
       return { created: true, document: toDocument(rows[0]) };
     });

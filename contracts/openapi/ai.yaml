@@ -1,24 +1,111 @@
 openapi: 3.1.0
 info:
   title: Eurus AI plane API
-  version: 0.0.0
-  description: Public and internal API of apps/ai. Endpoints are added per module, contract first.
+  version: 0.1.0
+  description: Public API of apps/ai. Slice 1 of the core product. Errors before a stream starts are application/problem+json.
 servers:
   - url: http://localhost:8090
+security:
+  - bearer: []
 paths:
   /healthz/live:
-    get:
-      summary: Liveness
-      responses:
-        '200':
-          description: The process answers
+    get: { summary: Liveness, security: [], responses: { '200': { description: The process answers } } }
   /healthz/ready:
-    get:
-      summary: Readiness and module list
+    get: { summary: Readiness and module list, security: [], responses: { '200': { description: The app is ready } } }
+  /api/v1/search:
+    post:
+      summary: Hybrid search (vector and keyword, rank-fused) over datasets of the caller's tenant
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SearchRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResult' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/chat/conversations/{conversationId}/turns:
+    post:
+      summary: Ask a question; the answer streams back as Server-Sent Events
+      description: |
+        Event order: turn.started, status(retrieving), status(generating), delta*, citation*, turn.completed.
+        With no retrieved sources the model is not called and the fixed no-answer text is sent as one delta.
+        A failure after the stream has begun is a final `error` event carrying a Problem object.
+        Every event has `id: <streamId>:<seq>`, `event`, and one-line JSON `data`; `retry: 3000` is sent once and
+        `: ping` comments are sent as heartbeats.
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnRequest' } } } }
       responses:
         '200':
-          description: The app is ready
+          description: Event stream
+          content: { text/event-stream: { schema: { type: string } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
-  schemas:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
     Problem:
-      $ref: ../schemas/problem.schema.json
+      description: Error
+      content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } }
+  schemas:
+    SearchRequest:
+      type: object
+      required: [query, datasetIds]
+      additionalProperties: false
+      properties:
+        query: { type: string, minLength: 1, maxLength: 2000 }
+        datasetIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+        topK: { type: integer, minimum: 1, maximum: 30, default: 8 }
+    SearchResult:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/RetrievedChunk' } }
+    RetrievedChunk:
+      type: object
+      required: [chunkId, documentId, datasetId, title, content, heading, score]
+      properties:
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        title: { type: string }
+        content: { type: string }
+        heading: { type: string }
+        pageFrom: { type: [integer, 'null'] }
+        pageTo: { type: [integer, 'null'] }
+        score: { type: number }
+    TurnRequest:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        message: { type: string, minLength: 1, maxLength: 4000 }
+    TurnEvents:
+      description: Data payloads of the stream events (documentation only; the wire format is SSE).
+      type: object
+      properties:
+        turn.started: { type: object, properties: { messageId: { type: string, format: uuid } } }
+        status: { type: object, properties: { stage: { type: string, enum: [retrieving, generating] } } }
+        delta: { type: object, properties: { text: { type: string } } }
+        citation:
+          type: object
+          properties:
+            index: { type: integer }
+            documentId: { type: string, format: uuid }
+            datasetId: { type: string, format: uuid }
+            title: { type: string }
+            chunkId: { type: string, format: uuid }
+            snippet: { type: string }
+            pageFrom: { type: [integer, 'null'] }
+            pageTo: { type: [integer, 'null'] }
+        turn.completed:
+          type: object
+          properties:
+            messageId: { type: string, format: uuid }
+            answerMeta:
+              type: object
+              properties:
+                model: { type: [string, 'null'] }
+                timings: { type: object, properties: { retrieveMs: { type: integer }, firstTokenMs: { type: integer }, totalMs: { type: integer } } }
+                chunkIds: { type: array, items: { type: string, format: uuid } }
+                groundedness: { type: 'null' }
+        error: { $ref: ../schemas/problem.schema.json }

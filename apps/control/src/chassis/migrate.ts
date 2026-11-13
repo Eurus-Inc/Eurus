@@ -14,6 +14,7 @@ export function registerTenantMigrations(module: string, migrations: Migration[]
 }
 
 const PLATFORM_SQL = `
+CREATE EXTENSION IF NOT EXISTS vector;
 CREATE SCHEMA IF NOT EXISTS platform;
 CREATE TABLE IF NOT EXISTS platform.orgs (
   org_id     uuid PRIMARY KEY,

@@ -27,7 +27,7 @@ Supported media types in slice 1: `text/plain`, `text/markdown`, `application/pd
 `documents(document_id uuid pk, dataset_id fk, title, media_type, size_bytes, checksum_sha256, object_key, status, chunk_count, error_code, created_at, updated_at, unique(dataset_id, checksum_sha256))`.
 
 ## Events
-Publishes `eurus.dataset.document.uploaded.v1` {datasetId, documentId, contentVersion=1, docType}. Consumes `eurus.ingestion.document.indexed.v1`, `eurus.ingestion.document.failed.v1`.
+Publishes `eurus.dataset.document.uploaded.v1` {datasetId, documentId, contentVersion=1, docType, title, objectKey}. (`title` and `objectKey` are a slice-1 addition to the MBD event: the worker has no service credential yet to read them from this module. Remove them when the Eurus STS issues service tokens.) Consumes `eurus.ingestion.document.indexed.v1`, `eurus.ingestion.document.failed.v1`.
 
 ## Out of scope (deferred)
 Upload sessions and pre-signed URLs, links and crawling, versioned settings, members and ACLs, domains, delete and reprocess, batch operations, download URLs, stats.

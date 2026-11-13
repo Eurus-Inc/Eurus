@@ -5,5 +5,5 @@ export const conversationInfo: ModuleInfo = {
   mbdService: 'eurus-conversation-service',
   prefixes: ["/api/v1/conversations", "/api/v1/feedback"],
   spec: 'MBD §6.5, §17.4',
-  status: 'skeleton',
+  status: 'in_progress',
 };

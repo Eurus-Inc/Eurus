@@ -39,7 +39,38 @@ def _problem(request: Request, status: int, detail: str, errors: list | None = N
     return JSONResponse(body, status_code=status, media_type="application/problem+json")
 
 
+class Problem(Exception):
+    """An error with an Eurus code (EUR-<AREA>-nnnn); rendered as problem+json."""
+
+    def __init__(self, status: int, code: str, detail: str, errors: list[dict] | None = None) -> None:
+        super().__init__(detail)
+        self.status, self.code, self.detail, self.errors = status, code, detail, errors
+
+
+def problem_body(request: Request, status: int, code: str, detail: str, errors: list[dict] | None = None) -> dict:
+    body = {
+        "type": "about:blank",
+        "title": HTTPStatus(status).phrase,
+        "status": status,
+        "detail": detail,
+        "instance": request.url.path,
+        "code": code,
+        "requestId": request.headers.get("x-request-id"),
+    }
+    if errors:
+        body["errors"] = errors
+    return body
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(Problem)
+    async def eurus_problem(request: Request, exc: Problem) -> JSONResponse:
+        return JSONResponse(
+            problem_body(request, exc.status, exc.code, exc.detail, exc.errors),
+            status_code=exc.status,
+            media_type="application/problem+json",
+        )
+
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         return _problem(request, exc.status_code, str(exc.detail))

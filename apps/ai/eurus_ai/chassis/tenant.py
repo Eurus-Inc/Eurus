@@ -38,6 +38,11 @@ class TenantContext:
         if not is_valid_org_key(self.org_key):
             raise ValueError(f"invalid orgKey: {self.org_key!r}")
 
+    @classmethod
+    def system(cls, org_key: str, actor: str) -> "TenantContext":
+        """Context for background work that acts for a tenant without a user (the org id is not needed there)."""
+        return cls(org_key=org_key, org_id="", user_id=f"system:{actor}", roles=())
+
     @property
     def postgres_schema(self) -> str:
         return f"t_{self.org_key}"

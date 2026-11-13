@@ -1,8 +1,4 @@
-"""Conversational turn pipeline, SSE streaming, intent, clarification, answer generation.
-
-Public entry point of the orchestrator module. Other modules import only from here.
-Specification: MBD §6.14, §17.5.
-"""
+"""Conversational turn pipeline with streaming. Specification: MBD §6.14, §17.5 (specs/orchestrator.md)."""
 
 from eurus_ai.chassis.module_info import ModuleInfo
 
@@ -13,7 +9,7 @@ info = ModuleInfo(
     mbd_service="eurus-orchestrator-service",
     prefixes=["/api/v1/chat"],
     spec="MBD §6.14, §17.5",
-    status="skeleton",
+    status="in_progress",
 )
 
 __all__ = ["info", "router"]

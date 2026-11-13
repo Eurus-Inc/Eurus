@@ -1,7 +1,7 @@
 # Spec slice: identity
 **App:** `apps/control` · **MBD service:** `eurus-identity-service` · **Source:** MBD §6.2, §16.3–§16.4 · **First built:** W1
 
-In slice 1 the identity module owns only **token validation**: turning a bearer token into a `TenantContext`. Users, groups, invitations, the Eurus STS and API keys are deferred.
+In slice 1 the module folder is still a skeleton. **Token validation** (a bearer token becomes a `TenantContext`) is implemented in the shared chassis of both apps (`apps/control/src/chassis/auth.ts`, `apps/ai/eurus_ai/chassis/auth.py`) so every module can use it; it moves here when users and the Eurus STS arrive. Users, groups, invitations and API keys are deferred.
 
 ## Token validation (MBD §16.4)
 - Signature verified against a JWKS URL (`EURUS_PLATFORM_OIDC_JWKS_URL`, used with Keycloak later) or, for local development, a static public key (`EURUS_PLATFORM_JWT_PUBLIC_KEY_FILE`, ES256).

@@ -78,7 +78,7 @@ test('upload stores the file, records the document and queues an event in one st
   );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].type, 'eurus.dataset.document.uploaded.v1');
-  assert.deepEqual(Object.keys(rows[0].data).sort(), ['contentVersion', 'datasetId', 'docType', 'documentId']);
+  assert.deepEqual(Object.keys(rows[0].data).sort(), ['contentVersion', 'datasetId', 'docType', 'documentId', 'objectKey', 'title']);
   const stored = readFileSync(join(kit.objectDir, `t-${a.orgKey}/${id}/${res.json.documentId}`), 'utf8');
   assert.equal(stored, 'Employees get 25 days of annual leave.');
 });
