@@ -1,6 +1,19 @@
 # Eurus: instructions for coding agents
 
-Read [README.md](README.md) first. The build order and weekly scope are in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
+Read [README.md](README.md) first. The build order and scope are in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
+
+## How we work: one service at a time, reviewed
+
+These rules come from the owner and override convenience. Details and the step list: `docs/BUILD-PLAN.md` sections 5 and 6.
+
+1. **One service (or one chassis area) per step**, on its own branch `step/NN-name` and its own pull request. Never two services in one step.
+2. **Review gate.** Build the step, run its tests, then leave the changes **uncommitted** in the working tree and stop with a short
+   walkthrough: what it does, what it does not do, which files to read first, test results. The owner reviews the diff in the IDE.
+3. **Commit and push only after the owner approves** (or after fixing what they ask). Then give the pull-request link; the owner merges.
+4. **Never start the next step on your own.** Wait until the owner says the previous one is approved or merged.
+5. A step carries its own spec slice, contract entries and tests. A step edits shared files (`modules.ts`, `errors.json`, the OpenAPI
+   files, CI) only by adding its own lines.
+6. Parallel agents are for reading and review (spec slicing, an independent review of a step), never for building two services at once.
 
 ## Where things are
 
@@ -30,9 +43,9 @@ Read [README.md](README.md) first. The build order and weekly scope are in [docs
 - Commits and pull requests carry no co-author trailer and no AI attribution. Commit under the repository owner's git identity only.
 - Work on a branch and open a pull request. `main` is protected; never push to it directly.
 
-## Before you open a pull request
+## Before the review stop
 
-Run the `pre-pr-review` skill (`.claude/skills/pre-pr-review`).
+Run the `pre-pr-review` skill (`.claude/skills/pre-pr-review`) on the step, then stop for the owner's review (see above).
 
 ## Before you finish
 

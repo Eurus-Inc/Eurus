@@ -7,7 +7,7 @@ Users, groups, roles, invitations, service accounts, API keys; hosts the Eurus S
 | MBD service | `eurus-identity-service` |
 | Specification | MBD §6.2, §16 |
 | Spec slice | [`specs/identity.md`](../../../../../specs/identity.md) |
-| First built | W1 |
+| Steps | 2, 12 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

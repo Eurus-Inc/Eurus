@@ -7,7 +7,7 @@ Datasets, sources, document metadata and status, members, versioned settings, up
 | MBD service | `eurus-dataset-service` |
 | Specification | MBD §6.3 |
 | Spec slice | [`specs/dataset.md`](../../../../../specs/dataset.md) |
-| First built | W2 |
+| Steps | 3 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

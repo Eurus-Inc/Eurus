@@ -1,8 +1,8 @@
 # Local development stack, started in groups so it fits a small machine.
 #   core (default): PostgreSQL + Redis                      make deps-up
-#   storage:        MinIO object storage (week 2)           make deps-up PROFILES="storage"
-#   identity:       Keycloak (week 1, sign-in)              make deps-up PROFILES="identity"
-#   graph:          Neo4j (week 7, knowledge graph)         make deps-up PROFILES="graph"
+#   storage:        MinIO object storage (step 3+)           make deps-up PROFILES="storage"
+#   identity:       Keycloak (step 12, sign-in)             make deps-up PROFILES="identity"
+#   graph:          Neo4j (step 19, graph)                  make deps-up PROFILES="graph"
 #   apps:           the three Eurus images                  make deps-up PROFILES="apps"
 # Passwords here are for local development only.
 name: eurus

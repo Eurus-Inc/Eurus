@@ -1,6 +1,6 @@
 # Spec slice: knowledge
 
-**App:** `apps/ai` · **MBD service:** `eurus-knowledge-service` · **Source:** MBD §6.12, §7, §8 · **First built:** W6, W7
+**App:** `apps/ai` · **MBD service:** `eurus-knowledge-service` · **Source:** MBD §6.12, §7, §8 · **Steps:** 18, 19
 
 DDE Domain Packs, ontologies, data contracts, structured tables, graph extraction and retrieval.
 
@@ -11,7 +11,7 @@ DDE Domain Packs, ontologies, data contracts, structured tables, graph extractio
 - `/api/v1/domains`
 - `/api/v1/graph`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

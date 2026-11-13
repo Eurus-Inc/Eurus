@@ -1,6 +1,6 @@
 # Spec slice: tenant
 
-**App:** `apps/control` · **MBD service:** `eurus-tenant-service` · **Source:** MBD §6.1 · **First built:** W1
+**App:** `apps/control` · **MBD service:** `eurus-tenant-service` · **Source:** MBD §6.1 · **Steps:** 1, 2
 
 Organizations, plans and quotas, tenant settings, provisioning, BYOK credential references.
 
@@ -10,7 +10,7 @@ Organizations, plans and quotas, tenant settings, provisioning, BYOK credential 
 
 - `/api/v1/orgs`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

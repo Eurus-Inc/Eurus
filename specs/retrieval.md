@@ -1,6 +1,6 @@
 # Spec slice: retrieval
 
-**App:** `apps/ai` · **MBD service:** `eurus-retrieval-service` · **Source:** MBD §6.13, §10 · **First built:** W2, W3
+**App:** `apps/ai` · **MBD service:** `eurus-retrieval-service` · **Source:** MBD §6.13, §10 · **Steps:** 8
 
 Hybrid retrieval, fusion, re-rank, access filtering.
 
@@ -11,7 +11,7 @@ Hybrid retrieval, fusion, re-rank, access filtering.
 - `/api/v1/search`
 - `/internal/v1/retrieve`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

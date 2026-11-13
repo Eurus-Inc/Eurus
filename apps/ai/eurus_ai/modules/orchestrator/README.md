@@ -7,7 +7,7 @@ Conversational turn pipeline, SSE streaming, intent, clarification, answer gener
 | MBD service | `eurus-orchestrator-service` |
 | Specification | MBD §6.14, §17.5 |
 | Spec slice | [`specs/orchestrator.md`](../../../../../specs/orchestrator.md) |
-| First built | W2, W4 |
+| Steps | 9, 14 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

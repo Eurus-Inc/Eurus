@@ -1,6 +1,6 @@
 # Spec slice: gateway
 
-**App:** `apps/ai` · **MBD service:** `eurus-model-gateway` · **Source:** MBD §6.15, §12 · **First built:** W2, W3
+**App:** `apps/ai` · **MBD service:** `eurus-model-gateway` · **Source:** MBD §6.15, §12 · **Steps:** 6, 11
 
 Model register, routing by model class, BYOK, budgets, failover, provider adapters, usage ledger.
 
@@ -11,7 +11,7 @@ Model register, routing by model class, BYOK, budgets, failover, provider adapte
 - `/internal/v1/llm`
 - `/api/v1/models`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

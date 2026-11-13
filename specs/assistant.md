@@ -1,6 +1,6 @@
 # Spec slice: assistant
 
-**App:** `apps/control` · **MBD service:** `eurus-assistant-service` · **Source:** MBD §6.4, §13, §17.2 · **First built:** W4
+**App:** `apps/control` · **MBD service:** `eurus-assistant-service` · **Source:** MBD §6.4, §13, §17.2 · **Steps:** 13
 
 Assistants (personas), prompt registry, channel bindings, persona library, runtime profile.
 
@@ -11,7 +11,7 @@ Assistants (personas), prompt registry, channel bindings, persona library, runti
 - `/api/v1/assistants`
 - `/api/v1/prompts`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

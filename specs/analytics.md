@@ -1,6 +1,6 @@
 # Spec slice: analytics
 
-**App:** `apps/control` · **MBD service:** `eurus-analytics-service` · **Source:** MBD §6.7 · **First built:** W8
+**App:** `apps/control` · **MBD service:** `eurus-analytics-service` · **Source:** MBD §6.7 · **Steps:** 22
 
 Facts from events, dashboards, exports.
 
@@ -11,7 +11,7 @@ Facts from events, dashboards, exports.
 - `/api/v1/analytics`
 - `/api/v1/reports`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

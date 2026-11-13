@@ -1,6 +1,6 @@
 # Spec slice: notification
 
-**App:** `apps/control` · **MBD service:** `eurus-notification-service` · **Source:** MBD §6.8 · **First built:** W8
+**App:** `apps/control` · **MBD service:** `eurus-notification-service` · **Source:** MBD §6.8 · **Steps:** 21
 
 Email, Teams, in-app and webhook notifications, templates, delivery log.
 
@@ -10,7 +10,7 @@ Email, Teams, in-app and webhook notifications, templates, delivery log.
 
 - `/api/v1/notifications`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

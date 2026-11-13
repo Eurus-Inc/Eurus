@@ -1,6 +1,6 @@
 ---
 name: slice-spec
-description: Cut the part of the Master Build Document (MBD) that one module needs into specs/<module>.md, trimmed to the 90-day scope. Use before building a module whose slice is still a template.
+description: Cut the part of the Master Build Document (MBD) that one module needs into specs/<module>.md, trimmed to the scope of the build plan. Use before building a module whose slice is still a template.
 ---
 
 # Slice the MBD for one module

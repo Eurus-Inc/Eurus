@@ -7,7 +7,7 @@ Assistants (personas), prompt registry, channel bindings, persona library, runti
 | MBD service | `eurus-assistant-service` |
 | Specification | MBD §6.4, §13, §17.2 |
 | Spec slice | [`specs/assistant.md`](../../../../../specs/assistant.md) |
-| First built | W4 |
+| Steps | 13 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

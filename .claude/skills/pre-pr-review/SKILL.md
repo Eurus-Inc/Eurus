@@ -1,11 +1,11 @@
 ---
 name: pre-pr-review
-description: Review and fix the current branch before opening a pull request in this repo. Runs the checks, reviews the diff against the Eurus rules, fixes what it finds, then commits and pushes the branch. Use before every pull request.
+description: Review and fix the current step before it goes to the owner. Runs the checks, reviews the diff against the Eurus rules and fixes what it finds, then stops for the owner's review. Use at the end of every step.
 ---
 
 # Pre-PR review
 
-Run this on a feature branch before opening a pull request. Never run it on `main`.
+Run this on a step branch (`step/NN-name`) when the step is built. Never run it on `main`.
 
 ## Steps
 
@@ -14,7 +14,7 @@ Run this on a feature branch before opening a pull request. Never run it on `mai
 3. **Review the diff** (`git diff origin/main...HEAD`) against `CLAUDE.md` and the checklist below. Read the surrounding code, not just the changed lines.
 4. **Fix.** Fix every confirmed problem inside the scope of the branch. Do not refactor unrelated code. For each fix, re-run the checks that cover it.
 5. **Report.** Give a short list: what was found, what was fixed, what was left and why.
-6. **Commit and push the branch** only if there is something to commit. Use the user's git identity and add no `Co-Authored-By` line and no AI attribution of any kind. Never push to `main`. End by printing the pull-request link `https://github.com/Krsna7/Eurus/pull/new/<branch>`.
+6. **Stop for the owner's review.** Leave the changes uncommitted. Only after the owner approves: commit with the owner's git identity (no `Co-Authored-By` line and no AI attribution of any kind), push the branch, never push to `main`, and print the pull-request link `https://github.com/Krsna7/Eurus/compare/<previous-step-branch>...<branch>?expand=1` (or against `main` when the previous step is merged).
 
 ## Review checklist
 

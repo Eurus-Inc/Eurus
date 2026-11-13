@@ -1,6 +1,6 @@
 # Spec slice: dataset
 
-**App:** `apps/control` · **MBD service:** `eurus-dataset-service` · **Source:** MBD §6.3 · **First built:** W2
+**App:** `apps/control` · **MBD service:** `eurus-dataset-service` · **Source:** MBD §6.3 · **Steps:** 3
 
 Datasets, sources, document metadata and status, members, versioned settings, uploads.
 
@@ -10,7 +10,7 @@ Datasets, sources, document metadata and status, members, versioned settings, up
 
 - `/api/v1/datasets`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

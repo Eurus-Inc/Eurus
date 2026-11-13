@@ -1,6 +1,6 @@
 # Spec slice: orchestrator
 
-**App:** `apps/ai` · **MBD service:** `eurus-orchestrator-service` · **Source:** MBD §6.14, §17.5 · **First built:** W2, W4
+**App:** `apps/ai` · **MBD service:** `eurus-orchestrator-service` · **Source:** MBD §6.14, §17.5 · **Steps:** 9, 14
 
 Conversational turn pipeline, SSE streaming, intent, clarification, answer generation.
 
@@ -10,7 +10,7 @@ Conversational turn pipeline, SSE streaming, intent, clarification, answer gener
 
 - `/api/v1/chat`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

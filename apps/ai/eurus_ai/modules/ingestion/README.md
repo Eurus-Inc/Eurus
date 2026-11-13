@@ -7,7 +7,7 @@ Fetch, parse, OCR, chunk, embed, summarise; owns the chunk index.
 | MBD service | `eurus-ingestion-service` |
 | Specification | MBD §6.11, §9 |
 | Spec slice | [`specs/ingestion.md`](../../../../../specs/ingestion.md) |
-| First built | W2, W3 |
+| Steps | 7 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

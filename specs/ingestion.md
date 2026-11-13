@@ -1,6 +1,6 @@
 # Spec slice: ingestion
 
-**App:** `apps/ai` · **MBD service:** `eurus-ingestion-service` · **Source:** MBD §6.11, §9 · **First built:** W2, W3
+**App:** `apps/ai` · **MBD service:** `eurus-ingestion-service` · **Source:** MBD §6.11, §9 · **Steps:** 7
 
 Fetch, parse, OCR, chunk, embed, summarise; owns the chunk index.
 
@@ -10,7 +10,7 @@ Fetch, parse, OCR, chunk, embed, summarise; owns the chunk index.
 
 - `/api/v1/ingestion`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

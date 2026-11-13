@@ -85,5 +85,5 @@ Application secrets stay in `/opt/eurus/.env` on the server. They are never stor
 ## Not yet in place
 
 - Database backups and restore.
-- Keycloak in deployed environments (added with sign-in, week 1 of the build plan).
+- Keycloak in deployed environments (added with sign-in, step 12 of the build plan).
 - Database migrations as a deploy step (added with the first tables).

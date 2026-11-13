@@ -7,7 +7,7 @@ Email, Teams, in-app and webhook notifications, templates, delivery log.
 | MBD service | `eurus-notification-service` |
 | Specification | MBD §6.8 |
 | Spec slice | [`specs/notification.md`](../../../../../specs/notification.md) |
-| First built | W8 |
+| Steps | 21 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

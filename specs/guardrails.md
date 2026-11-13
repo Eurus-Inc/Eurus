@@ -1,6 +1,6 @@
 # Spec slice: guardrails
 
-**App:** `apps/ai` · **MBD service:** `eurus-guardrails-service` · **Source:** MBD §6.16, §15.2 · **First built:** W5
+**App:** `apps/ai` · **MBD service:** `eurus-guardrails-service` · **Source:** MBD §6.16, §15.2 · **Steps:** 15
 
 Personal-data redaction, injection defence, moderation, topic policies, groundedness.
 
@@ -10,7 +10,7 @@ Personal-data redaction, injection defence, moderation, topic policies, grounded
 
 - `/internal/v1/guard`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

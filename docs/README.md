@@ -2,7 +2,7 @@
 
 | Document | What it answers |
 |---|---|
-| [BUILD-PLAN.md](BUILD-PLAN.md) | What are we building in 90 days, in which order, and what is deferred? |
+| [BUILD-PLAN.md](BUILD-PLAN.md) | What are we building, in which order (one service per step), and what is deferred? |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How is the system shaped, what are the rules, and how do we keep it fast and portable? |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | How do the three environments, the pipelines and the review automation work? |
 | [PROGRESS.md](PROGRESS.md) | What has been done, and when? |
@@ -22,3 +22,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0005](decisions/0005-local-first.md) | Build and test locally first, in a lean container stack |
 | [0006](decisions/0006-language-and-latency-policy.md) | Language policy and how latency is managed |
 | [0007](decisions/0007-solo-review-and-protection.md) | Branch protection and automatic review for a solo owner |
+| [0009](decisions/0009-service-by-service-review-gate.md) | Build service by service, with a review gate after each |

@@ -7,7 +7,7 @@ Personal-data redaction, injection defence, moderation, topic policies, grounded
 | MBD service | `eurus-guardrails-service` |
 | Specification | MBD §6.16, §15.2 |
 | Spec slice | [`specs/guardrails.md`](../../../../../specs/guardrails.md) |
-| First built | W5 |
+| Steps | 15 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

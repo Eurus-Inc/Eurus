@@ -7,7 +7,7 @@ Hybrid retrieval, fusion, re-rank, access filtering.
 | MBD service | `eurus-retrieval-service` |
 | Specification | MBD §6.13, §10 |
 | Spec slice | [`specs/retrieval.md`](../../../../../specs/retrieval.md) |
-| First built | W2, W3 |
+| Steps | 8 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

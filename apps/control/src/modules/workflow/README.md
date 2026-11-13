@@ -7,7 +7,7 @@ EWF workflows, tool registry, triggers, taxonomies, routing tables, AI-assisted 
 | MBD service | `eurus-workflow-service` |
 | Specification | MBD §6.10, §18.4 |
 | Spec slice | [`specs/workflow.md`](../../../../../specs/workflow.md) |
-| First built | W9 |
+| Steps | 26 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

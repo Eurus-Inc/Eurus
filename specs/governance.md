@@ -1,6 +1,6 @@
 # Spec slice: governance
 
-**App:** `apps/control` · **MBD service:** `eurus-governance-service` · **Source:** MBD §6.9, §15 · **First built:** W2 (audit), W5
+**App:** `apps/control` · **MBD service:** `eurus-governance-service` · **Source:** MBD §6.9, §15 · **Steps:** 20
 
 Audit log (sole writer), policies, approvals, usage-ledger views.
 
@@ -10,7 +10,7 @@ Audit log (sole writer), policies, approvals, usage-ledger views.
 
 - `/api/v1/governance`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 
