@@ -15,7 +15,7 @@ from eurus_ai.modules import gateway
 CANDIDATES = 30  # per channel
 RRF_K = 60
 WEIGHTS = {"dense": 1.0, "lexical": 1.0}
-_TERM = re.compile(r"[a-z0-9]+")
+_TERM = re.compile(r"[^\W_]+")
 
 
 @dataclass(frozen=True)
@@ -78,8 +78,9 @@ async def retrieve(
         cur = await conn.execute(
             f"""SELECT {_COLUMNS} FROM chunks c JOIN chunk_embeddings e USING (chunk_id)
                  WHERE c.dataset_id = ANY(%s::uuid[]) AND e.embedding_model = %s
+                   AND vector_dims(e.embedding) = %s
                  ORDER BY e.embedding <=> %s::vector LIMIT %s""",
-            (datasets, embedded.model, vector, CANDIDATES),
+            (datasets, embedded.model, embedded.dimensions, vector, CANDIDATES),
         )
         dense = await cur.fetchall()
         lexical: list[dict] = []

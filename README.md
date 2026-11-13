@@ -9,8 +9,9 @@ This repository is the monorepo for the 90-day build described in [docs/BUILD-PL
 Start at [docs/README.md](docs/README.md) for architecture, decisions and progress.
 The full specification is the Master Build Document (MBD), kept outside this repository.
 
-> **Status: skeleton.** Both back-end apps start and report their modules. No business endpoint,
-> database table, authentication or model call exists yet.
+> **Status: first core slice working.** Upload a document, the worker indexes it, ask a question, get a streamed
+> answer with citations, and the turn is stored. It runs offline with a test model provider; there is no real model
+> provider, sign-in server or web screen yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -44,13 +45,18 @@ Requirements: Node.js 22 or later, [uv](https://docs.astral.sh/uv/), and Docker 
 make install     # npm install + uv sync
 make test        # all tests
 make check       # module boundaries + Python lint
+make e2e         # the real processes together: upload, index, ask, cited answer (needs make deps-up)
 make deps-up     # start PostgreSQL, Neo4j, Redis, MinIO, Keycloak
 make control     # control plane on http://localhost:8080
 make ai          # AI plane on http://localhost:8090
+make worker      # AI worker (indexing)
 make web         # web app on http://localhost:5173
 ```
 
-`GET /healthz/ready` on either back end lists its modules and their status.
+`GET /healthz/ready` on either back end lists its modules and their status. Tests need PostgreSQL (`make vm-up`, then `make deps-up`).
+
+Development tokens (until sign-in is built): `node tools/dev-token.mjs --platform`, or `--tid <orgKey> --oid <orgId> --roles OrgAdmin`.
+Start the apps with `EURUS_PLATFORM_JWT_PUBLIC_KEY_FILE=.dev-keys/public.pem` and `EURUS_PLATFORM_OIDC_ISSUER=http://dev-issuer`.
 
 ## Environments and pipelines
 

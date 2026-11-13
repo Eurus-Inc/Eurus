@@ -17,8 +17,12 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 
+MAX_CHUNK_CHARS = 4000  # a hard cap, so text without spaces (CJK, base64, minified data) cannot make a huge chunk
+
+
 def count_tokens(text: str) -> int:
-    return math.ceil(len(text.split()) * 1.3)
+    """Words x 1.3, but never less than characters / 4, so text with no spaces still counts as long."""
+    return math.ceil(max(len(text.split()) * 1.3, len(text) / 4))
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,8 @@ def _split_large(text: str, size: int) -> list[str]:
     current: list[str] = []
     for sentence in _SENTENCE.split(text):
         units = sentence.split() if count_tokens(sentence) > size else [sentence]
+        # A single "word" longer than the cap (no spaces at all) is cut into fixed slices.
+        units = [u[i : i + MAX_CHUNK_CHARS] for u in units for i in range(0, max(len(u), 1), MAX_CHUNK_CHARS)]
         for unit in units:
             if current and count_tokens(" ".join([*current, unit])) > size:
                 pieces.append(" ".join(current))

@@ -73,3 +73,28 @@ test('the internal append is refused for someone else\'s conversation and for ba
   assert.equal((await kit.call('POST', `/internal/v1/conversations/${conv}/messages`, { token: await a.token(['User'], BOB), body })).status, 404);
   assert.equal((await kit.call('POST', `/internal/v1/conversations/${conv}/messages`, { token: await a.token(['User'], ALICE), body: { user: { content: 'q' } } })).status, 400);
 });
+
+test('storing a turn twice with the same assistant message id is a 409, not a 500', async () => {
+  const conv = (await create(a, ALICE, [datasetId])).json.conversationId;
+  const token = await a.token(['User'], ALICE);
+  const body = { user: { content: 'q' }, assistant: { content: 'a', messageId: '0193a000-0000-7000-8000-000000000222' } };
+  assert.equal((await kit.call('POST', `/internal/v1/conversations/${conv}/messages`, { token, body })).status, 201);
+  const again = await kit.call('POST', `/internal/v1/conversations/${conv}/messages`, { token, body });
+  assert.equal(again.status, 409);
+  assert.equal(again.json.code, 'EUR-API-0409');
+  const msgs = await kit.call('GET', `/api/v1/conversations/${conv}/messages`, { token });
+  assert.equal(msgs.json.items.length, 2, 'the failed second attempt stored nothing');
+});
+
+test('concurrent turns never share sequence numbers', async () => {
+  const conv = (await create(a, ALICE, [datasetId])).json.conversationId;
+  const token = await a.token(['User'], ALICE);
+  const turn = (i: number) =>
+    kit.call('POST', `/internal/v1/conversations/${conv}/messages`, { token, body: { user: { content: `q${i}` }, assistant: { content: `a${i}` } } });
+  const results = await Promise.all([1, 2, 3, 4, 5].map(turn));
+  assert.ok(results.every((r) => r.status === 201));
+  const msgs = await kit.call('GET', `/api/v1/conversations/${conv}/messages?limit=100`, { token });
+  assert.deepEqual(msgs.json.items.map((m: any) => m.seq), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // each user message is directly followed by its own answer
+  for (let i = 0; i < 10; i += 2) assert.equal(msgs.json.items[i].content.slice(1), msgs.json.items[i + 1].content.slice(1));
+});

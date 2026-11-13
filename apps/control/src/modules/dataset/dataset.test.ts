@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startApp } from '../../testkit';
 
@@ -127,4 +127,98 @@ test('an indexed event from ingestion updates the document; a failed one records
   assert.equal(two.json.errorCode, 'EUR-ING-1002');
   const ds = await kit.call('GET', `/api/v1/datasets/${id}`, { token });
   assert.deepEqual(ds.json.counts, { indexed: 1, failed: 1 });
+});
+
+test('identical uploads sent at the same moment make one document, one file and one event', async () => {
+  const { ObjectStore } = await import('../../chassis/objectstore');
+  const t = await kit.createTenant();
+  const id = await newDataset(t);
+  const token = await t.token(['DatasetAdmin']);
+  const opts = { token, raw: Buffer.from('the same bytes, many times'), type: 'text/plain' };
+  const N = 6;
+
+  // Hold every request at the file-write step, which comes after the duplicate check and before the insert, until all
+  // N have arrived: that forces the race instead of hoping for it.
+  const store = kit.app.get(ObjectStore);
+  const realPut = store.put.bind(store);
+  let arrived = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  store.put = async (key: string, body: Buffer) => {
+    if (++arrived === N) release();
+    await gate;
+    return realPut(key, body);
+  };
+  let results;
+  try {
+    results = await Promise.all(Array.from({ length: N }, (_, i) => kit.call('POST', `/api/v1/datasets/${id}/documents?name=f${i}.txt`, opts)));
+  } finally {
+    store.put = realPut;
+  }
+  assert.equal(arrived, N, 'all requests reached the insert together');
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 200, 200, 200, 200, 202]);
+  assert.equal(new Set(results.map((r) => r.json.documentId)).size, 1);
+  assert.equal(readdirSync(join(kit.objectDir, `t-${t.orgKey}/${id}`)).length, 1, 'losers removed their files');
+  const events = await kit.pool.query("SELECT count(*)::int AS n FROM platform.outbox WHERE org_key = $1 AND type = 'eurus.dataset.document.uploaded.v1'", [t.orgKey]);
+  assert.equal(events.rows[0].n, 1);
+});
+
+test('uploading a failed document again retries it', async () => {
+  const t = await kit.createTenant();
+  const id = await newDataset(t);
+  const token = await t.token(['DatasetAdmin']);
+  const opts = { token, raw: Buffer.from('retry me'), type: 'text/plain' };
+  const first = (await kit.call('POST', `/api/v1/datasets/${id}/documents?name=r.txt`, opts)).json;
+  await kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [
+    t.orgKey, 'eurus.ingestion.document.failed.v1', 'x', JSON.stringify({ datasetId: id, documentId: first.documentId, errorCode: 'EUR-ING-1004', step: 'embed' }),
+  ]);
+  await kit.outbox.pollAll();
+  assert.equal((await kit.call('GET', `/api/v1/datasets/${id}/documents/${first.documentId}`, { token })).json.status, 'failed');
+  const again = await kit.call('POST', `/api/v1/datasets/${id}/documents?name=r.txt`, opts);
+  assert.equal(again.status, 202);
+  assert.equal(again.json.documentId, first.documentId);
+  assert.equal(again.json.status, 'indexing');
+  assert.equal(again.json.errorCode, null);
+  const events = await kit.pool.query("SELECT count(*)::int AS n FROM platform.outbox WHERE org_key = $1 AND type = 'eurus.dataset.document.uploaded.v1'", [t.orgKey]);
+  assert.equal(events.rows[0].n, 2);
+});
+
+test('a cursor from one list is refused on another', async () => {
+  const t = await kit.createTenant();
+  for (const n of ['a', 'b', 'c']) await newDataset(t, n);
+  const token = await t.token(['User']);
+  const page = await kit.call('GET', '/api/v1/datasets?limit=1', { token });
+  const conv = await kit.call('GET', `/api/v1/conversations?cursor=${page.json.page.nextCursor}`, { token });
+  assert.equal(conv.status, 400);
+});
+
+test('a poison event is dead-lettered after its retries and does not block later events', async () => {
+  const { MAX_ATTEMPTS } = await import('../../chassis/outbox');
+  const BAD = 'Bad"Key';
+  const purge = async () => {
+    await kit.pool.query('DELETE FROM platform.inbox WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [BAD]);
+    await kit.pool.query('DELETE FROM platform.outbox_failures WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [BAD]);
+    await kit.pool.query('DELETE FROM platform.outbox WHERE org_key = $1', [BAD]);
+  };
+  await purge(); // leftovers from an interrupted run
+  try {
+    const t = await kit.createTenant();
+    const id = await newDataset(t);
+    const token = await t.token(['DatasetAdmin']);
+    const doc = (await kit.call('POST', `/api/v1/datasets/${id}/documents?name=p.txt`, { token, raw: Buffer.from('p'), type: 'text/plain' })).json;
+    const insert = (orgKey: string, type: string, data: object) =>
+      kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [orgKey, type, 'x', JSON.stringify(data)]);
+    await insert(BAD, 'eurus.ingestion.document.indexed.v1', { documentId: doc.documentId }); // invalid org key: always fails
+    await insert(t.orgKey, 'eurus.ingestion.document.indexed.v1', { datasetId: id, documentId: doc.documentId, chunkCount: 2, status: 'indexed' });
+    for (let i = 0; i < MAX_ATTEMPTS + 2; i++) await kit.outbox.pollAll();
+    assert.equal((await kit.call('GET', `/api/v1/datasets/${id}/documents/${doc.documentId}`, { token })).json.status, 'indexed');
+    const f = await kit.pool.query(
+      "SELECT attempts FROM platform.outbox_failures WHERE consumer = 'dataset' AND event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)",
+      [BAD],
+    );
+    assert.deepEqual(f.rows.map((r) => r.attempts), [MAX_ATTEMPTS]);
+    assert.equal(await kit.outbox.pollAll(), 0, 'nothing is retried any more');
+  } finally {
+    await purge();
+  }
 });

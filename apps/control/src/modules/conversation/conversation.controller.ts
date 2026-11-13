@@ -25,7 +25,7 @@ export class ConversationController {
 
   @Get()
   list(@Tenant() ctx: TenantContext, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.service.list(ctx, parsePage(this.config.cursorSecret, limit, cursor));
+    return this.service.list(ctx, parsePage(this.config.cursorSecret, 'conversations', limit, cursor));
   }
 
   @Get(':id')
@@ -35,7 +35,7 @@ export class ConversationController {
 
   @Get(':id/messages')
   messages(@Tenant() ctx: TenantContext, @Param('id') id: string, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.service.messages(ctx, requireUuid(id, 'conversationId'), parsePage(this.config.cursorSecret, limit, cursor));
+    return this.service.messages(ctx, requireUuid(id, 'conversationId'), parsePage(this.config.cursorSecret, 'messages', limit, cursor));
   }
 }
 

@@ -13,6 +13,11 @@
 `chunk_embeddings(chunk_id fk, embedding_model text, embedding vector, primary key(chunk_id))`.
 Slice-1 simplification: untyped `vector` column and exact (non-indexed) cosine search; an HNSW index per embedding space is added when real providers fix the dimensions.
 
+## Limits and failure handling
+- At most 2,000 chunks per document (`EUR-ING-1006`, step `chunk`); chunks are capped at 4,000 characters, so text without spaces is still split.
+- The object key must belong to the event's own tenant (`t-<orgKey>/...`).
+- A malformed event, or one whose processing keeps raising, is retried up to 5 times and then marked dead for the consumer (`platform.outbox_failures` keeps the last error); the document is then marked failed (`EUR-ING-1005`, step `write`). Parse, embed and fetch failures are a normal `failed` outcome and are not retried.
+
 ## Out of scope (deferred)
 DOCX/PPTX/XLSX/HTML, OCR and images, tables, web crawl, connectors, per-dataset ingestion settings, summaries, reprocess/delete API, retries with a dead-letter queue (a failed event is recorded as failed, no retry), job table and processing log.
 

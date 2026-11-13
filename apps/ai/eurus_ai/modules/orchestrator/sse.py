@@ -2,8 +2,14 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
+from http import HTTPStatus
 from typing import Any
+
+from eurus_ai.chassis.errors import Problem
+
+log = logging.getLogger("eurus_ai.orchestrator")
 
 HEARTBEAT_SECONDS = 15.0
 HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
@@ -24,6 +30,26 @@ async def stream(
         try:
             async for item in events:
                 await queue.put(item)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # The stream has begun, so the status line is already sent: the failure travels as a final event.
+            log.exception("stream failed after it began")
+            code = exc.code if isinstance(exc, Problem) else "EUR-API-0500"
+            status = exc.status if isinstance(exc, Problem) else 500
+            detail = exc.detail if isinstance(exc, Problem) else "Unexpected error"
+            await queue.put(
+                (
+                    "error",
+                    {
+                        "type": "about:blank",
+                        "title": HTTPStatus(status).phrase,
+                        "status": status,
+                        "code": code,
+                        "detail": detail,
+                    },
+                )
+            )
         finally:
             await queue.put(None)
 
@@ -43,3 +69,4 @@ async def stream(
             yield format_event(stream_id, seq, *item)
     finally:
         task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

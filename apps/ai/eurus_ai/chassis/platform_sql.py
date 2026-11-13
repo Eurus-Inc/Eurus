@@ -20,6 +20,14 @@ CREATE TABLE IF NOT EXISTS platform.outbox (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_outbox_type_created ON platform.outbox (type, created_at);
+CREATE TABLE IF NOT EXISTS platform.outbox_failures (
+  consumer   text NOT NULL,
+  event_id   uuid NOT NULL,
+  attempts   int  NOT NULL DEFAULT 1,
+  last_error text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (consumer, event_id)
+);
 CREATE TABLE IF NOT EXISTS platform.inbox (
   consumer     text NOT NULL,
   event_id     uuid NOT NULL,

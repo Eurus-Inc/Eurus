@@ -19,7 +19,7 @@ STOPWORDS = frozenset(
     "our she so than that the their them then there these they this to was we were what when where which who why will "
     "with would you your".split()
 )
-_WORD = re.compile(r"[a-z0-9]+")
+_WORD = re.compile(r"[^\W_]+")
 _SOURCE = re.compile(r'<source n="(\d+)"[^>]*>(.*?)</source>', re.S)
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.S)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")

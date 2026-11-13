@@ -70,6 +70,7 @@ export class AuthGuard implements CanActivate {
         audience: this.config.audience,
         clockTolerance: 60,
         algorithms: ['ES256', 'RS256'],
+        requiredClaims: ['exp', 'iat', 'sub'],
       };
       ({ payload } = this.keys instanceof KeyObject
         ? await jwtVerify(header.slice(7), this.keys, options)

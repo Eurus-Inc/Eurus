@@ -22,3 +22,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0005](decisions/0005-local-first.md) | Build and test locally first, in a lean container stack |
 | [0006](decisions/0006-language-and-latency-policy.md) | Language policy and how latency is managed |
 | [0007](decisions/0007-solo-review-and-protection.md) | Branch protection and automatic review for a solo owner |
+| [0008](decisions/0008-first-slice-simplifications.md) | First core slice: what is simplified, and what replaces it |

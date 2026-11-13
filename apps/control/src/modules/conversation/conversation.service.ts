@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CONFIG, Config } from '../../chassis/config';
 import { Db } from '../../chassis/db';
 import { isUuid, uuid7 } from '../../chassis/ids';
-import { invalid, notFound } from '../../chassis/problem';
+import { invalid, notFound, Problem } from '../../chassis/problem';
 import { PageQuery, pageOf, ts } from '../../chassis/pagination';
 import { TenantContext } from '../../chassis/tenant-context';
 import { DatasetService } from '../dataset';
@@ -65,7 +65,7 @@ export class ConversationService {
           ORDER BY created_at DESC, conversation_id DESC LIMIT $4`,
         [ctx.userId, q.after?.t ?? null, q.after?.id ?? null, q.limit + 1],
       );
-      const page = pageOf(this.config.cursorSecret, rows, q.limit, (r) => ({ t: r.ts, id: r.conversation_id }));
+      const page = pageOf(this.config.cursorSecret, 'conversations', rows, q.limit, (r) => ({ t: r.ts, id: r.conversation_id }));
       return { items: page.items.map(toConversation), page: page.page };
     });
   }
@@ -86,9 +86,9 @@ export class ConversationService {
       // Oldest first. The cursor carries the last seq as "t".
       const { rows } = await tx.query(
         `SELECT * FROM messages WHERE conversation_id = $1 AND ($2::int IS NULL OR seq > $2::int) ORDER BY seq LIMIT $3`,
-        [id, q.after ? Number(q.after.t) : null, q.limit + 1],
+        [id, q.after ? Number.parseInt(q.after.t, 10) : null, q.limit + 1],
       );
-      const page = pageOf(this.config.cursorSecret, rows, q.limit, (r) => ({ t: String(r.seq), id: r.message_id }));
+      const page = pageOf(this.config.cursorSecret, 'messages', rows, q.limit, (r) => ({ t: String(r.seq), id: r.message_id }));
       return { items: page.items.map(toMessage), page: page.page };
     });
   }
@@ -97,6 +97,17 @@ export class ConversationService {
   async append(ctx: TenantContext, id: string, input: MessagesAppend) {
     const assistantId = input.assistant.messageId ?? uuid7();
     if (!isUuid(assistantId)) throw invalid('assistant.messageId must be a UUID');
+    try {
+      return await this.appendTx(ctx, id, input, assistantId);
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') {
+        throw new Problem(409, 'EUR-API-0409', 'This message id was already stored; the turn may have been saved by an earlier attempt');
+      }
+      throw err;
+    }
+  }
+
+  private async appendTx(ctx: TenantContext, id: string, input: MessagesAppend, assistantId: string) {
     return this.db.withTenant(ctx, async (tx) => {
       // Lock the conversation row so two turns cannot take the same seq numbers.
       const own = await tx.query(

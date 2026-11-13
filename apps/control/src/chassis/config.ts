@@ -15,6 +15,11 @@ export interface Config {
 /** Reads settings from the environment each time it is called, so tests can set them first. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const keyFile = env.EURUS_PLATFORM_JWT_PUBLIC_KEY_FILE;
+  if (env.NODE_ENV === 'production') {
+    for (const name of ['EURUS_CONTROL_CURSOR_SECRET', 'EURUS_PLATFORM_POSTGRES_URL']) {
+      if (!env[name]) throw new Error(`${name} must be set in production`);
+    }
+  }
   return {
     postgresUrl: env.EURUS_PLATFORM_POSTGRES_URL ?? 'postgresql://eurus:eurus@localhost:5432/eurus',
     oidcIssuer: env.EURUS_PLATFORM_OIDC_ISSUER ?? 'http://localhost:8081/realms/eurus-dev',

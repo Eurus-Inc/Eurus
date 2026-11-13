@@ -12,12 +12,13 @@
   "EUR-API-0504": "Deadline exceeded",
   "EUR-ORG-0409": "Organization key already in use",
   "EUR-DS-4151": "Unsupported document media type",
-  "EUR-DS-4131": "Document too large",
   "EUR-DS-4041": "Dataset not found",
   "EUR-CHAT-4041": "Conversation not found",
   "EUR-ING-1001": "Document could not be fetched from storage",
   "EUR-ING-1002": "Document could not be parsed",
   "EUR-ING-1003": "Document produced no text",
   "EUR-ING-1004": "Embedding failed",
-  "EUR-LLM-1001": "Model class has no route"
+  "EUR-LLM-1001": "Model class has no route",
+  "EUR-API-0413": "Request body too large",
+  "EUR-API-0415": "Unsupported media type"
 }

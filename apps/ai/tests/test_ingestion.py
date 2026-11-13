@@ -86,3 +86,64 @@ def test_parse_rejects_unknown_types_and_reads_text():
     with pytest.raises(ParseError):
         parse("image/png", b"x")
     assert parse("text/plain", b"hello\x00 world")[0].text == "hello world"
+
+
+async def test_a_document_of_one_unbroken_line_is_indexed_not_retried_forever(db, platform, tenant):
+    doc, _ = await index_document(db, platform, tenant, str(uuid7()), "Blob", "text/plain", ("あ" * 200_000).encode())
+    assert len(await _chunk_rows(db, tenant, doc)) > 20
+    assert await _events(db, tenant, "eurus.ingestion.document.failed.v1") == []
+
+
+async def test_a_document_over_the_chunk_budget_fails_with_its_own_code(db, platform, tenant, monkeypatch):
+    monkeypatch.setattr("eurus_ai.modules.ingestion.service.MAX_CHUNKS", 3)
+    text = "\n\n".join(f"# Part {i}\n\nSome words about part {i} of this document." for i in range(10))
+    await index_document(db, platform, tenant, str(uuid7()), "Big", "text/markdown", text.encode())
+    (event,) = await _events(db, tenant, "eurus.ingestion.document.failed.v1")
+    assert (event["errorCode"], event["step"]) == ("EUR-ING-1006", "chunk")
+
+
+async def test_a_file_of_another_tenant_cannot_be_indexed_into_this_one(db, platform, make_tenant):
+    a, b = make_tenant(), make_tenant()
+    dataset = str(uuid7())
+    secret = platform.objects / f"t-{b.org_key}/{dataset}/secret"
+    secret.parent.mkdir(parents=True, exist_ok=True)
+    secret.write_bytes(b"B's private text about salaries.")
+    await index_document(
+        db, platform, a, dataset, "Stolen", "text/plain", b"", key_override=f"t-{b.org_key}/{dataset}/secret"
+    )
+    (event,) = await _events(db, a, "eurus.ingestion.document.failed.v1")
+    assert event["errorCode"] == "EUR-ING-1001"
+
+
+async def test_a_malformed_event_is_retried_a_few_times_then_dead_lettered_without_blocking_others(
+    db, platform, tenant
+):
+    from eurus_ai.chassis.outbox import MAX_ATTEMPTS, publish
+    from eurus_ai.modules.ingestion.service import on_dead
+
+    poison_subject = f"{tenant.org_key}/document/poison"
+    async with db.transaction() as conn:  # the poison event is older than the good one, so it is polled first
+        await publish(
+            conn,
+            org_key=tenant.org_key,
+            type=UPLOADED,
+            subject=poison_subject,
+            data={"datasetId": str(uuid7()), "documentId": "not-a-uuid", "contentVersion": 1},
+        )
+    good, _ = await index_document(db, platform, tenant, str(uuid7()), "Good", "text/markdown", LEAVE)
+    assert len(await _chunk_rows(db, tenant, good)) == 1, "a failing event ahead of it does not block a good one"
+
+    for _ in range(MAX_ATTEMPTS + 2):
+        await poll_once(db, "ingestion", [UPLOADED], handle_uploaded, on_dead=on_dead)
+
+    async with db.transaction() as conn:
+        cur = await conn.execute(
+            "SELECT f.attempts, (SELECT count(*) FROM platform.inbox i "
+            "WHERE i.event_id = o.id AND i.consumer = 'ingestion') AS dead "
+            "FROM platform.outbox_failures f JOIN platform.outbox o ON o.id = f.event_id WHERE o.subject = %s",
+            (poison_subject,),
+        )
+        row = await cur.fetchone()
+    assert row["attempts"] == MAX_ATTEMPTS, "retried exactly the limit, then stopped"
+    assert row["dead"] == 1, "marked handled so it never loops again"
+    assert await poll_once(db, "ingestion", [UPLOADED], handle_uploaded, on_dead=on_dead) == 0

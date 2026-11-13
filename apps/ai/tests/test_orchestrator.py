@@ -169,7 +169,6 @@ async def test_requests_are_validated_and_authenticated(chat):
 
 
 async def test_a_failure_to_store_the_turn_is_reported_in_the_stream(chat):
-    chat.conversations[chat.cid]["owner_bearer"] = chat.conversations[chat.cid]["owner_bearer"]
     broken = FastAPI()
 
     @broken.get("/api/v1/conversations/{cid}")
@@ -216,3 +215,34 @@ async def test_the_stream_sends_a_heartbeat_while_the_producer_is_busy():
     assert out[0] == "retry: 3000\n\n"
     assert ": ping\n\n" in out
     assert out[-1] == 'id: s1:1\nevent: delta\ndata: {"text":"hi"}\n\n'
+
+
+async def test_a_failure_after_the_stream_began_ends_with_an_error_event():
+    from eurus_ai.chassis.errors import Problem
+
+    async def broken():
+        yield "turn.started", {"messageId": "m"}
+        raise Problem(503, "EUR-API-0503", "database went away")
+
+    out = "".join([chunk async for chunk in stream(broken(), "s1")])
+    events = parse_sse(out)
+    assert [k for k, _ in events] == ["turn.started", "error"]
+    assert events[-1][1]["code"] == "EUR-API-0503" and events[-1][1]["status"] == 503
+
+    async def crashes():
+        raise RuntimeError("secret internals")
+        yield  # pragma: no cover
+
+    events = parse_sse("".join([chunk async for chunk in stream(crashes(), "s2")]))
+    assert events == [
+        (
+            "error",
+            {
+                "type": "about:blank",
+                "title": "Internal Server Error",
+                "status": 500,
+                "code": "EUR-API-0500",
+                "detail": "Unexpected error",
+            },
+        )
+    ]

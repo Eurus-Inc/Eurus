@@ -63,3 +63,31 @@ async def test_readiness_checks_its_own_database_and_lists_modules(db):
         assert (await c.get("/healthz/live")).status_code == 200
         ready = await c.get("/healthz/ready")
         assert ready.status_code == 200 and len(ready.json()["modules"]) == 9
+
+
+async def test_a_token_whose_org_id_is_not_a_uuid_is_a_401_not_a_500(db, platform, tenant):
+    async with await client_for(create_app()) as c:
+        bad = platform.token(tenant.org_key, "x" * 36, ("User",))
+        res = await c.post(
+            "/api/v1/search",
+            json={"query": "x", "datasetIds": [str(uuid7())]},
+            headers={"Authorization": f"Bearer {bad}"},
+        )
+        assert res.status_code == 401
+
+
+async def test_keyword_search_works_for_non_ascii_text(db, platform, tenant):
+    dataset = str(uuid7())
+    doc, _ = await index_document(
+        db,
+        platform,
+        tenant,
+        dataset,
+        "Café",
+        "text/plain",
+        "Le café ouvre à huit heures. Руководство по отпуску: двадцать пять дней.".encode(),
+    )
+    from eurus_ai.modules.retrieval import retrieve
+
+    for query in ("café", "двадцать"):
+        assert any(c.document_id == doc for c in await retrieve(tenant.ctx, query, [dataset])), query

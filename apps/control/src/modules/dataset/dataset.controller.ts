@@ -27,7 +27,7 @@ export class DatasetController {
 
   @Get()
   list(@Tenant() ctx: TenantContext, @Query('limit') limit?: string, @Query('cursor') cursor?: string) {
-    return this.service.listDatasets(ctx, parsePage(this.config.cursorSecret, limit, cursor));
+    return this.service.listDatasets(ctx, parsePage(this.config.cursorSecret, 'datasets', limit, cursor));
   }
 
   @Get(':datasetId')
@@ -65,7 +65,7 @@ export class DatasetController {
     @Query('limit') limit?: string,
     @Query('cursor') cursor?: string,
   ) {
-    return this.service.listDocuments(ctx, requireUuid(id, 'datasetId'), parsePage(this.config.cursorSecret, limit, cursor));
+    return this.service.listDocuments(ctx, requireUuid(id, 'datasetId'), parsePage(this.config.cursorSecret, 'documents', limit, cursor));
   }
 
   @Get(':datasetId/documents/:documentId')

@@ -33,4 +33,4 @@ Publishes `eurus.dataset.document.uploaded.v1` {datasetId, documentId, contentVe
 Upload sessions and pre-signed URLs, links and crawling, versioned settings, members and ACLs, domains, delete and reprocess, batch operations, download URLs, stats.
 
 ## Acceptance checks
-Create and list are tenant-scoped (tenant B never sees tenant A's datasets; a foreign id returns 404, not 403); uploading text moves the document to `indexed` once the worker has run; an unsupported type returns 415; oversize returns 413.
+Create and list are tenant-scoped (tenant B never sees tenant A's datasets; a foreign id returns 404, not 403); uploading text moves the document to `indexed` once the worker has run; an unsupported type returns 415; oversize returns 413 (`EUR-API-0413`); identical bytes sent concurrently make one document, one file and one event; uploading a document that failed indexing again retries it (202).

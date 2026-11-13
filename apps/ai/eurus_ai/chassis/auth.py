@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -13,7 +14,6 @@ from .errors import Problem
 from .settings import get_platform_settings
 from .tenant import ROLES, TenantContext, is_valid_org_key
 
-_UUID_LEN = 36
 _org_cache: dict[str, float] = {}
 _jwks_clients: dict[str, jwt.PyJWKClient] = {}
 
@@ -72,7 +72,11 @@ async def authenticate(request: Request) -> Auth:
         if "PlatformAdmin" not in kept:
             raise _unauthenticated("Platform token without PlatformAdmin")
         return Auth(sub, kept, None, token)
-    if not is_valid_org_key(tid) or not isinstance(oid, str) or len(oid) != _UUID_LEN:
+    try:
+        valid_oid = isinstance(oid, str) and str(uuid.UUID(oid)) == oid.lower()
+    except ValueError:
+        valid_oid = False
+    if not is_valid_org_key(tid) or not valid_oid:
         raise _unauthenticated("Token tenant claims are not valid")
     await _assert_active_org(tid, oid)
     return Auth(sub, kept, TenantContext(org_key=tid, org_id=oid, user_id=sub, roles=kept), token)

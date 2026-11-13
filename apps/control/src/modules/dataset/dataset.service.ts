@@ -7,7 +7,7 @@ import { notFound } from '../../chassis/problem';
 import { ObjectStore } from '../../chassis/objectstore';
 import { Outbox } from '../../chassis/outbox';
 import { PageQuery, pageOf, ts } from '../../chassis/pagination';
-import { TenantContext } from '../../chassis/tenant-context';
+import { isValidOrgKey, TenantContext } from '../../chassis/tenant-context';
 import './migrations';
 
 export const SUPPORTED_MEDIA_TYPES = ['text/plain', 'text/markdown', 'application/pdf'] as const;
@@ -45,6 +45,7 @@ export class DatasetService implements OnModuleInit {
 
   onModuleInit(): void {
     this.outbox.consume('dataset', ['eurus.ingestion.document.indexed.v1', 'eurus.ingestion.document.failed.v1'], async (e, tx) => {
+      if (!isValidOrgKey(e.orgKey)) throw new Error(`event has an invalid org key`);
       await tx.query(`SET LOCAL search_path TO "t_${e.orgKey}", platform, public`);
       const d = e.data as { documentId: string; chunkCount?: number; status?: string; errorCode?: string };
       if (e.type.endsWith('indexed.v1')) {
@@ -79,7 +80,7 @@ export class DatasetService implements OnModuleInit {
           ORDER BY created_at DESC, dataset_id DESC LIMIT $3`,
         [q.after?.t ?? null, q.after?.id ?? null, q.limit + 1],
       );
-      const page = pageOf(this.config.cursorSecret, rows, q.limit, (r) => ({ t: r.ts, id: r.dataset_id }));
+      const page = pageOf(this.config.cursorSecret, 'datasets', rows, q.limit, (r) => ({ t: r.ts, id: r.dataset_id }));
       return { items: page.items.map(toDataset), page: page.page };
     });
   }
@@ -101,33 +102,65 @@ export class DatasetService implements OnModuleInit {
     });
   }
 
-  /** Stores a file, records the document and queues indexing in one transaction. */
+  /**
+   * Stores a file, records the document and queues indexing in one transaction.
+   * Identical bytes in a dataset are one document: a concurrent duplicate resolves to the existing row (INSERT ... ON
+   * CONFLICT), and the loser's stored file is removed. Re-uploading a document that failed indexing retries it.
+   */
   async upload(ctx: TenantContext, datasetId: string, name: string, mediaType: string, body: Buffer) {
     const checksum = createHash('sha256').update(body).digest('hex');
-    return this.db.withTenant(ctx, async (tx) => {
-      const ds = await tx.query('SELECT 1 FROM datasets WHERE dataset_id = $1', [datasetId]);
-      if (!ds.rowCount) throw notFound('EUR-DS-4041', 'Dataset');
+    const objectKeys: string[] = [];
+    try {
+      return await this.db.withTenant(ctx, async (tx) => {
+        const ds = await tx.query('SELECT 1 FROM datasets WHERE dataset_id = $1', [datasetId]);
+        if (!ds.rowCount) throw notFound('EUR-DS-4041', 'Dataset');
 
-      const dup = await tx.query('SELECT * FROM documents WHERE dataset_id = $1 AND checksum_sha256 = $2', [datasetId, checksum]);
-      if (dup.rowCount) return { created: false, document: toDocument(dup.rows[0]) };
+        const existing = async () =>
+          (await tx.query('SELECT * FROM documents WHERE dataset_id = $1 AND checksum_sha256 = $2 FOR UPDATE', [datasetId, checksum])).rows[0];
+        const announce = (documentId: string, title: string, objectKey: string) =>
+          this.outbox.publish(tx, {
+            orgKey: ctx.orgKey,
+            type: 'eurus.dataset.document.uploaded.v1',
+            subject: `${ctx.orgKey}/document/${documentId}`,
+            // title and objectKey ride along because the worker has no service credential yet to look them up.
+            data: { datasetId, documentId, contentVersion: 1, docType: mediaType, title, objectKey },
+          });
 
-      const documentId = uuid7();
-      const objectKey = `t-${ctx.orgKey}/${datasetId}/${documentId}`;
-      await this.objects.put(objectKey, body);
-      const { rows } = await tx.query(
-        `INSERT INTO documents (document_id, dataset_id, title, media_type, size_bytes, checksum_sha256, object_key, status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'indexing', $8) RETURNING *`,
-        [documentId, datasetId, name, mediaType, body.length, checksum, objectKey, ctx.userId],
-      );
-      await this.outbox.publish(tx, {
-        orgKey: ctx.orgKey,
-        type: 'eurus.dataset.document.uploaded.v1',
-        subject: `${ctx.orgKey}/document/${documentId}`,
-        // title and objectKey ride along because the worker has no service credential yet to look them up.
-        data: { datasetId, documentId, contentVersion: 1, docType: mediaType, title: name, objectKey },
+        const dup = await existing();
+        if (dup) {
+          if (dup.status !== 'failed') return { created: false, document: toDocument(dup) };
+          // The same file after a failed attempt: try again.
+          const { rows } = await tx.query(
+            "UPDATE documents SET status = 'indexing', error_code = NULL, updated_at = now() WHERE document_id = $1 RETURNING *",
+            [dup.document_id],
+          );
+          await announce(dup.document_id, dup.title, dup.object_key);
+          return { created: true, document: toDocument(rows[0]) };
+        }
+
+        const documentId = uuid7();
+        const objectKey = `t-${ctx.orgKey}/${datasetId}/${documentId}`;
+        objectKeys.push(objectKey);
+        await this.objects.put(objectKey, body);
+        const inserted = await tx.query(
+          `INSERT INTO documents (document_id, dataset_id, title, media_type, size_bytes, checksum_sha256, object_key, status, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'indexing', $8)
+           ON CONFLICT (dataset_id, checksum_sha256) DO NOTHING RETURNING *`,
+          [documentId, datasetId, name, mediaType, body.length, checksum, objectKey, ctx.userId],
+        );
+        if (!inserted.rowCount) {
+          // A concurrent request stored the same bytes first.
+          await this.objects.remove(objectKey);
+          return { created: false, document: toDocument(await existing()) };
+        }
+        await announce(documentId, name, objectKey);
+        return { created: true, document: toDocument(inserted.rows[0]) };
       });
-      return { created: true, document: toDocument(rows[0]) };
-    });
+    } catch (err) {
+      // The transaction rolled back, so no row points at the file we stored.
+      await Promise.all(objectKeys.map((k) => this.objects.remove(k).catch(() => undefined)));
+      throw err;
+    }
   }
 
   async listDocuments(ctx: TenantContext, datasetId: string, q: PageQuery) {
@@ -140,7 +173,7 @@ export class DatasetService implements OnModuleInit {
           ORDER BY created_at DESC, document_id DESC LIMIT $4`,
         [datasetId, q.after?.t ?? null, q.after?.id ?? null, q.limit + 1],
       );
-      const page = pageOf(this.config.cursorSecret, rows, q.limit, (r) => ({ t: r.ts, id: r.document_id }));
+      const page = pageOf(this.config.cursorSecret, 'documents', rows, q.limit, (r) => ({ t: r.ts, id: r.document_id }));
       return { items: page.items.map(toDocument), page: page.page };
     });
   }

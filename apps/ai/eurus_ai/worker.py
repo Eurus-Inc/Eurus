@@ -21,12 +21,12 @@ async def run(stop: asyncio.Event) -> None:
     set_db(db)
     consumers = [c for m in MODULES for c in getattr(m, "CONSUMERS", [])]
     interval = get_settings().outbox_poll_ms / 1000
-    log.info("eurus-ai worker started; consumers: %s", ", ".join(name for name, _, _ in consumers) or "none")
+    log.info("eurus-ai worker started; consumers: %s", ", ".join(c[0] for c in consumers) or "none")
     try:
         while not stop.is_set():
             applied = 0
-            for name, types, handler in consumers:
-                applied += await poll_once(db, name, types, handler)
+            for name, types, handler, on_dead in consumers:
+                applied += await poll_once(db, name, types, handler, on_dead=on_dead)
             if applied == 0:
                 try:
                     await asyncio.wait_for(stop.wait(), timeout=interval)

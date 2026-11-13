@@ -56,3 +56,12 @@ def test_empty_text_gives_no_chunks_and_chunking_is_deterministic():
     assert chunk_document("Doc", [Page(None, "  \n\n  ")]) == []
     assert chunk_document("Doc", [Page(None, MD)]) == chunk_document("Doc", [Page(None, MD)])
     assert count_tokens("one two three four") == 6
+
+
+def test_text_without_spaces_is_still_split_into_bounded_chunks():
+    from eurus_ai.modules.ingestion.chunk import MAX_CHUNK_CHARS
+
+    for blob in ("あ" * 50_000, "A" * 50_000, '{"a":1},' * 8_000):
+        chunks = chunk_document("Doc", [Page(None, blob)])
+        assert len(chunks) > 5
+        assert all(len(c.content) <= MAX_CHUNK_CHARS * 1.2 for c in chunks), blob[:5]

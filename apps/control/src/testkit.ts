@@ -22,6 +22,7 @@ export interface Claims {
   aud?: string;
   iss?: string;
   expiresIn?: string;
+  noExp?: boolean;
 }
 
 export async function startApp() {
@@ -33,6 +34,7 @@ export async function startApp() {
     EURUS_PLATFORM_JWT_PUBLIC_KEY: await exportSPKI(publicKey),
     EURUS_PLATFORM_OBJECT_DIR: objectDir,
     EURUS_CONTROL_OUTBOX_DISABLED: '1', // tests drive the outbox by hand
+    EURUS_CONTROL_MAX_UPLOAD_BYTES: '5000', // small, so the size limit can be tested
   });
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -55,8 +57,8 @@ export async function startApp() {
       .setSubject(c.sub ?? uuid7())
       .setIssuer(c.iss ?? ISSUER)
       .setAudience(c.aud ?? 'eurus-api')
-      .setIssuedAt()
-      .setExpirationTime(c.expiresIn ?? '5m');
+      .setIssuedAt();
+    if (!c.noExp) jwt.setExpirationTime(c.expiresIn ?? '5m');
     return jwt.sign(privateKey);
   }
 

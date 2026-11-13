@@ -32,6 +32,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DatasetCreate' } } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Dataset' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
     get:
       summary: List datasets
       parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
@@ -54,6 +56,8 @@ paths:
       responses:
         '202': { description: 'Accepted; indexing started', content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
         '200': { description: 'Same content already in the dataset', content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/Problem' }
         '415': { $ref: '#/components/responses/Problem' }
     get:
@@ -61,18 +65,21 @@ paths:
       parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/datasets/{datasetId}/documents/{documentId}:
     get:
       summary: Read a document
       parameters: [ { $ref: '#/components/parameters/datasetId' }, { name: documentId, in: path, required: true, schema: { type: string, format: uuid } } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/conversations:
     post:
       summary: Create a conversation over datasets
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationCreate' } } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
     get:
       summary: List the caller's conversations
       parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
@@ -84,12 +91,14 @@ paths:
       parameters: [ { $ref: '#/components/parameters/conversationId' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
   /api/v1/conversations/{conversationId}/messages:
     get:
       summary: Messages, oldest first
       parameters: [ { $ref: '#/components/parameters/conversationId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MessagePage' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
   /internal/v1/conversations/{conversationId}/messages:
     post:
       summary: Append a user and an assistant message (called by the orchestrator; never routed by the edge)
@@ -97,6 +106,9 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MessagesAppend' } } } }
       responses:
         '201': { description: Stored, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Message' } } } } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }

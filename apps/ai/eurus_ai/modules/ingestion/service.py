@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import uuid
 from pathlib import Path
 
 from psycopg import AsyncConnection, sql
@@ -31,10 +32,14 @@ class IngestError(Exception):
         self.code, self.step = code, step
 
 
-def _read_object(key: str) -> bytes:
+MAX_CHUNKS = 2000  # per document: a budget on embedding calls and storage
+
+
+def _read_object(org_key: str, key: str) -> bytes:
+    """Reads a stored file. The key must belong to the event's own tenant and stay inside the object directory."""
     root = Path(get_platform_settings().object_dir).resolve()
     path = (root / key).resolve()
-    if not _KEY.match(key) or root not in path.parents:
+    if not _KEY.match(key) or not key.startswith(f"t-{org_key}/") or root not in path.parents:
         raise ValueError("invalid object key")
     return path.read_bytes()
 
@@ -46,13 +51,18 @@ def _indexed_text(c: Chunk) -> str:
 async def handle_uploaded(event: OutboxEvent) -> Writer:
     """Phase 1 (no transaction): do the work. Returns the writer that stores the outcome."""
     d = event.data
-    ctx = TenantContext.system(event.org_key, "ingestion")
-    document_id, dataset_id, version = d["documentId"], d["datasetId"], int(d.get("contentVersion", 1))
+    ctx = TenantContext.system(event.org_key, "ingestion")  # rejects an invalid org key
+    try:
+        document_id, dataset_id = str(uuid.UUID(d["documentId"])), str(uuid.UUID(d["datasetId"]))
+        version = int(d.get("contentVersion", 1))
+        d["title"], d["objectKey"], d["docType"]  # noqa: B018  (required fields)
+    except (KeyError, ValueError, TypeError) as exc:
+        raise ValueError(f"malformed upload event: {exc!r}") from exc
     base = {"datasetId": dataset_id, "documentId": document_id}
     subject = f"{event.org_key}/document/{document_id}"
 
     try:
-        chunks, vectors, model = await _process(d)
+        chunks, vectors, model = await _process(event.org_key, d)
     except IngestError as err:
         # `err` is unbound once this block ends, so keep what the writer needs.
         error_code, error_step = err.code, err.step
@@ -119,9 +129,9 @@ async def handle_uploaded(event: OutboxEvent) -> Writer:
     return write_success
 
 
-async def _process(d: dict) -> tuple[list[Chunk], list[list[float]], str]:
+async def _process(org_key: str, d: dict) -> tuple[list[Chunk], list[list[float]], str]:
     try:
-        data = await asyncio.to_thread(_read_object, d["objectKey"])
+        data = await asyncio.to_thread(_read_object, org_key, d["objectKey"])
     except (OSError, ValueError, KeyError) as exc:
         raise IngestError("EUR-ING-1001", "fetch", f"cannot read the stored file: {exc}") from exc
     try:
@@ -131,6 +141,8 @@ async def _process(d: dict) -> tuple[list[Chunk], list[list[float]], str]:
     chunks = await asyncio.to_thread(chunk_document, d["title"], pages)
     if not chunks:
         raise IngestError("EUR-ING-1003", "parse", "the document contains no text")
+    if len(chunks) > MAX_CHUNKS:
+        raise IngestError("EUR-ING-1006", "chunk", f"the document has {len(chunks)} chunks; the limit is {MAX_CHUNKS}")
     try:
         vectors: list[list[float]] = []
         model = ""
@@ -149,4 +161,20 @@ def _vector_literal(vector: list[float]) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in vector) + "]"
 
 
-CONSUMERS = [("ingestion", [UPLOADED], handle_uploaded)]
+async def on_dead(event: OutboxEvent, conn: AsyncConnection) -> None:
+    """The upload event kept failing after retries: record a final outcome so the document is not left 'indexing'."""
+    d = event.data
+    try:
+        ids = {"datasetId": str(uuid.UUID(d["datasetId"])), "documentId": str(uuid.UUID(d["documentId"]))}
+    except (KeyError, ValueError, TypeError):
+        return  # nothing sensible to report for a malformed event
+    await publish(
+        conn,
+        org_key=event.org_key,
+        type="eurus.ingestion.document.failed.v1",
+        subject=f"{event.org_key}/document/{ids['documentId']}",
+        data={**ids, "errorCode": "EUR-ING-1005", "step": "write"},
+    )
+
+
+CONSUMERS = [("ingestion", [UPLOADED], handle_uploaded, on_dead)]

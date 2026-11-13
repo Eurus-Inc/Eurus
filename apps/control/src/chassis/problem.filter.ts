@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { STATUS_CODES } from 'node:http';
 import { Problem } from './problem';
 
 const GENERIC_CODES: Record<number, string> = {
@@ -8,6 +9,8 @@ const GENERIC_CODES: Record<number, string> = {
   404: 'EUR-API-0404',
   409: 'EUR-API-0409',
   412: 'EUR-API-0412',
+  413: 'EUR-API-0413',
+  415: 'EUR-API-0415',
   422: 'EUR-API-0422',
   429: 'EUR-API-0429',
   503: 'EUR-API-0503',
@@ -34,7 +37,7 @@ export class ProblemFilter implements ExceptionFilter {
       .header('content-type', 'application/problem+json')
       .send({
         type: 'about:blank',
-        title: HttpStatus[status] ?? 'Error',
+        title: STATUS_CODES[status] ?? 'Error',
         status,
         detail,
         instance: request.url,

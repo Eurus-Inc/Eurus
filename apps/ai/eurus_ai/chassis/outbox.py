@@ -30,6 +30,10 @@ class OutboxEvent:
 
 Writer = Callable[[AsyncConnection], Awaitable[None]]
 Handler = Callable[[OutboxEvent], Awaitable[Writer]]
+# Called, inside the transaction that marks the event dead, so a consumer can record a final outcome.
+OnDead = Callable[[OutboxEvent, AsyncConnection], Awaitable[None]]
+
+MAX_ATTEMPTS = 5  # after this many failures an event is marked dead for the consumer and no longer retried
 
 
 async def publish(conn: AsyncConnection, *, org_key: str, type: str, subject: str, data: dict[str, Any]) -> str:
@@ -41,7 +45,44 @@ async def publish(conn: AsyncConnection, *, org_key: str, type: str, subject: st
     return event_id
 
 
-async def poll_once(db: Database, consumer: str, types: list[str], handler: Handler, limit: int = 50) -> int:
+async def _record_failure(db: Database, consumer: str, event: OutboxEvent, error: Exception) -> int:
+    async with db.transaction() as conn:
+        cur = await conn.execute(
+            """INSERT INTO platform.outbox_failures (consumer, event_id, last_error) VALUES (%s, %s, %s)
+               ON CONFLICT (consumer, event_id)
+               DO UPDATE SET attempts = platform.outbox_failures.attempts + 1,
+                             last_error = EXCLUDED.last_error, updated_at = now()
+               RETURNING attempts""",
+            (consumer, event.id, f"{type(error).__name__}: {error}"[:500]),
+        )
+        return (await cur.fetchone())["attempts"]
+
+
+async def _dead_letter(db: Database, consumer: str, event: OutboxEvent, on_dead: OnDead | None) -> None:
+    """Marks the event handled-as-failed so it stops being retried and cannot starve the events behind it."""
+    async with db.transaction() as conn:
+        cur = await conn.execute(
+            "INSERT INTO platform.inbox (consumer, event_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (consumer, event.id),
+        )
+        if cur.rowcount and on_dead is not None:
+            try:
+                async with conn.transaction():  # a failing on_dead must not undo the dead-letter mark
+                    await on_dead(event, conn)
+            except Exception:
+                log.exception("%s: on_dead failed for %s %s", consumer, event.type, event.id)
+    log.error(
+        "%s gave up on %s %s after %d attempts (see platform.outbox_failures)",
+        consumer,
+        event.type,
+        event.id,
+        MAX_ATTEMPTS,
+    )
+
+
+async def poll_once(
+    db: Database, consumer: str, types: list[str], handler: Handler, limit: int = 50, on_dead: OnDead | None = None
+) -> int:
     """One pass over pending events for this consumer. Returns how many were applied."""
     async with db.pool.connection() as conn:
         cur = await conn.execute(
@@ -67,7 +108,9 @@ async def poll_once(db: Database, consumer: str, types: list[str], handler: Hand
                     continue  # another worker already applied it
                 await writer(conn)
                 applied += 1
-        except Exception:
-            # Rolled back, so the event is retried on the next pass.
+        except Exception as exc:
+            # Rolled back, so the event is retried on the next pass, up to MAX_ATTEMPTS; then it is marked dead.
             log.exception("%s failed on %s %s", consumer, event.type, event.id)
+            if await _record_failure(db, consumer, event, exc) >= MAX_ATTEMPTS:
+                await _dead_letter(db, consumer, event, on_dead)
     return applied

@@ -73,3 +73,41 @@ test('a tenant supplied in a header or query is ignored; the token decides', asy
   });
   assert.equal(r.json().orgKey, tenant.orgKey);
 });
+
+test('a token with no expiry is rejected', async () => {
+  const t = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['OrgAdmin'], noExp: true });
+  isProblem(await kit.call('GET', '/api/v1/datasets', { token: t }), 401);
+});
+
+test('a request with no credentials is refused before its body is read', async () => {
+  const res = await kit.call('POST', '/api/v1/datasets/0193a000-0000-7000-8000-000000000001/documents?name=x.txt', {
+    raw: Buffer.alloc(4000, 'a'),
+    type: 'text/plain',
+  });
+  isProblem(res, 401);
+});
+
+test('malformed JSON and oversize bodies are problem+json too', async () => {
+  const token = await tenant.token(['DatasetAdmin']);
+  const bad = await kit.app.inject({
+    method: 'POST',
+    url: '/api/v1/datasets',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    payload: '{"name": ',
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.match(String(bad.headers['content-type']), /application\/problem\+json/);
+  assert.equal(bad.json().code, 'EUR-API-0400');
+
+  const ds = (await kit.call('POST', '/api/v1/datasets', { token, body: { name: 'x' } })).json.datasetId;
+  const big = await kit.call('POST', `/api/v1/datasets/${ds}/documents?name=big.txt`, { token, raw: Buffer.alloc(6000, 'a'), type: 'text/plain' });
+  isProblem(big, 413, 'EUR-API-0413');
+});
+
+test('production refuses to start with default secrets', async () => {
+  const { loadConfig } = await import('./config');
+  assert.throws(() => loadConfig({ NODE_ENV: 'production' } as NodeJS.ProcessEnv), /must be set in production/);
+  assert.doesNotThrow(() =>
+    loadConfig({ NODE_ENV: 'production', EURUS_CONTROL_CURSOR_SECRET: 'x', EURUS_PLATFORM_POSTGRES_URL: 'postgresql://x' } as NodeJS.ProcessEnv),
+  );
+});

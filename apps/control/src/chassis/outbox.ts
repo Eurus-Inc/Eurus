@@ -13,6 +13,9 @@ export interface OutboxEvent {
 
 type Handler = (event: OutboxEvent, tx: Tx) => Promise<void>;
 
+/** After this many failures an event is marked dead for the consumer, so it cannot starve the events behind it. */
+export const MAX_ATTEMPTS = 5;
+
 /**
  * Transactional outbox. publish() writes the event in the caller's transaction, so a state change and its event
  * commit together. Consumers poll; each (consumer, event) pair is processed once because the inbox insert and the
@@ -68,6 +71,20 @@ export class Outbox implements OnApplicationBootstrap, OnModuleDestroy {
     return handled;
   }
 
+  private async recordFailure(consumer: string, eventId: string, error: Error): Promise<void> {
+    const { rows } = await this.db.pool.query(
+      `INSERT INTO platform.outbox_failures (consumer, event_id, last_error) VALUES ($1, $2, $3)
+       ON CONFLICT (consumer, event_id)
+       DO UPDATE SET attempts = platform.outbox_failures.attempts + 1, last_error = EXCLUDED.last_error, updated_at = now()
+       RETURNING attempts`,
+      [consumer, eventId, `${error.name}: ${error.message}`.slice(0, 500)],
+    );
+    if (rows[0].attempts >= MAX_ATTEMPTS) {
+      await this.db.pool.query('INSERT INTO platform.inbox (consumer, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [consumer, eventId]);
+      this.log.error(`${consumer} gave up on event ${eventId} after ${MAX_ATTEMPTS} attempts (see platform.outbox_failures)`);
+    }
+  }
+
   private async pollOne(c: { name: string; types: string[]; handler: Handler }): Promise<number> {
     const { rows } = await this.db.pool.query(
       `SELECT o.id, o.org_key, o.type, o.subject, o.data FROM platform.outbox o
@@ -89,8 +106,9 @@ export class Outbox implements OnApplicationBootstrap, OnModuleDestroy {
           handled++;
         });
       } catch (err) {
-        // Rolled back, so the event is retried on the next pass.
+        // Rolled back, so the event is retried on the next pass, up to MAX_ATTEMPTS; then it is marked dead.
         this.log.error(`${c.name} failed on ${r.type} ${r.id}: ${(err as Error).message}`);
+        await this.recordFailure(c.name, r.id, err as Error).catch((e) => this.log.error(`cannot record failure: ${e.message}`));
       }
     }
     return handled;
