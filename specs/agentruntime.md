@@ -1,6 +1,6 @@
 # Spec slice: agentruntime
 
-**App:** `apps/ai` · **MBD service:** `eurus-agent-runtime` · **Source:** MBD §6.17, §18.5 · **First built:** W9
+**App:** `apps/ai` · **MBD service:** `eurus-agent-runtime` · **Source:** MBD §6.17, §18.5 · **Steps:** 27
 
 EWF to LangGraph execution, runs, checkpoints, human approvals, classification runtime.
 
@@ -10,7 +10,7 @@ EWF to LangGraph execution, runs, checkpoints, human approvals, classification r
 
 - `/api/v1/runs`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

@@ -7,7 +7,7 @@ DDE Domain Packs, ontologies, data contracts, structured tables, graph extractio
 | MBD service | `eurus-knowledge-service` |
 | Specification | MBD §6.12, §7, §8 |
 | Spec slice | [`specs/knowledge.md`](../../../../../specs/knowledge.md) |
-| First built | W6, W7 |
+| Steps | 18, 19 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

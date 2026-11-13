@@ -7,7 +7,7 @@ Model register, routing by model class, BYOK, budgets, failover, provider adapte
 | MBD service | `eurus-model-gateway` |
 | Specification | MBD §6.15, §12 |
 | Spec slice | [`specs/gateway.md`](../../../../../specs/gateway.md) |
-| First built | W2, W3 |
+| Steps | 6, 11 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

@@ -5,7 +5,7 @@ Eurus is a multi-tenant Generative-AI platform with two solution lines on one co
 - **Conversational Solution:** persona-based assistants that answer from enterprise knowledge with citations.
 - **Agentic Solution:** AI-designed workflows with human approval, classification and routing.
 
-This repository is the monorepo for the 90-day build described in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).
+This repository is the monorepo for the build described in [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md): one service at a time, with a review after each.
 Start at [docs/README.md](docs/README.md) for architecture, decisions and progress.
 The full specification is the Master Build Document (MBD), kept outside this repository.
 
@@ -22,10 +22,10 @@ The full specification is the Master Build Document (MBD), kept outside this rep
 | `apps/teams` | Microsoft Teams channel (placeholder). |
 | `contracts` | OpenAPI, JSON Schemas, event schemas, error codes. Written before the code. |
 | `specs` | One slice of the MBD per module: what to build and what to defer. |
-| `packs` | Starter Domain Packs (empty until week 6). |
-| `evals` | Golden evaluation sets (empty until week 3). |
+| `packs` | Starter Domain Packs (empty until step 18). |
+| `evals` | Golden evaluation sets (empty until step 16). |
 | `deploy/compose` | Local stack (PostgreSQL with pgvector, Neo4j, Redis, MinIO, Keycloak) and the stack for deployed environments. |
-| `deploy/helm` | Helm chart (placeholder until week 12). |
+| `deploy/helm` | Helm chart (placeholder until step 29). |
 | `tools` | Repository checks. |
 
 The MBD's 19 services are the 19 modules. Each keeps its MBD name, API prefixes and data ownership,

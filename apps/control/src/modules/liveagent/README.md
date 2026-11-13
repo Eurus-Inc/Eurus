@@ -7,7 +7,7 @@ Hand-off requests, queues, assignments, WebSocket live sessions.
 | MBD service | `eurus-liveagent-service` |
 | Specification | MBD §6.6, §17.11 |
 | Spec slice | [`specs/liveagent.md`](../../../../../specs/liveagent.md) |
-| First built | W8 |
+| Steps | 23 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

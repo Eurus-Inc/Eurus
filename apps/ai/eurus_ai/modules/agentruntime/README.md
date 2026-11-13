@@ -7,7 +7,7 @@ EWF to LangGraph execution, runs, checkpoints, human approvals, classification r
 | MBD service | `eurus-agent-runtime` |
 | Specification | MBD §6.17, §18.5 |
 | Spec slice | [`specs/agentruntime.md`](../../../../../specs/agentruntime.md) |
-| First built | W9 |
+| Steps | 27 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

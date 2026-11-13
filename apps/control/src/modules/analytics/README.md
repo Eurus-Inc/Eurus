@@ -7,7 +7,7 @@ Facts from events, dashboards, exports.
 | MBD service | `eurus-analytics-service` |
 | Specification | MBD §6.7 |
 | Spec slice | [`specs/analytics.md`](../../../../../specs/analytics.md) |
-| First built | W8 |
+| Steps | 22 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

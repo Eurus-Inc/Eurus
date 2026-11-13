@@ -7,7 +7,7 @@ Audit log (sole writer), policies, approvals, usage-ledger views.
 | MBD service | `eurus-governance-service` |
 | Specification | MBD §6.9, §15 |
 | Spec slice | [`specs/governance.md`](../../../../../specs/governance.md) |
-| First built | W2 (audit), W5 |
+| Steps | 20 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

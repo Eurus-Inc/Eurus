@@ -1,6 +1,6 @@
 # Spec slice: identity
 
-**App:** `apps/control` · **MBD service:** `eurus-identity-service` · **Source:** MBD §6.2, §16 · **First built:** W1
+**App:** `apps/control` · **MBD service:** `eurus-identity-service` · **Source:** MBD §6.2, §16 · **Steps:** 2, 12
 
 Users, groups, roles, invitations, service accounts, API keys; hosts the Eurus STS.
 
@@ -12,7 +12,7 @@ Users, groups, roles, invitations, service accounts, API keys; hosts the Eurus S
 - `/api/v1/groups`
 - `/api/v1/auth`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

@@ -1,6 +1,6 @@
 # Spec slice: evaluation
 
-**App:** `apps/ai` · **MBD service:** `eurus-evaluation-service` · **Source:** MBD §6.19, §14 · **First built:** W5
+**App:** `apps/ai` · **MBD service:** `eurus-evaluation-service` · **Source:** MBD §6.19, §14 · **Steps:** 16
 
 Evaluation sets and runs, LLM-as-judge, publish gates.
 
@@ -10,7 +10,7 @@ Evaluation sets and runs, LLM-as-judge, publish gates.
 
 - `/api/v1/evaluations`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

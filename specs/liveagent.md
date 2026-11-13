@@ -1,6 +1,6 @@
 # Spec slice: liveagent
 
-**App:** `apps/control` · **MBD service:** `eurus-liveagent-service` · **Source:** MBD §6.6, §17.11 · **First built:** W8
+**App:** `apps/control` · **MBD service:** `eurus-liveagent-service` · **Source:** MBD §6.6, §17.11 · **Steps:** 23
 
 Hand-off requests, queues, assignments, WebSocket live sessions.
 
@@ -10,7 +10,7 @@ Hand-off requests, queues, assignments, WebSocket live sessions.
 
 - `/api/v1/handoffs`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

@@ -1,6 +1,6 @@
 # Spec slice: workflow
 
-**App:** `apps/control` · **MBD service:** `eurus-workflow-service` · **Source:** MBD §6.10, §18.4 · **First built:** W9
+**App:** `apps/control` · **MBD service:** `eurus-workflow-service` · **Source:** MBD §6.10, §18.4 · **Steps:** 26
 
 EWF workflows, tool registry, triggers, taxonomies, routing tables, AI-assisted design.
 
@@ -12,7 +12,7 @@ EWF workflows, tool registry, triggers, taxonomies, routing tables, AI-assisted 
 - `/api/v1/tools`
 - `/api/v1/taxonomies`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

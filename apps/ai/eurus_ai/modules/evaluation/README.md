@@ -7,7 +7,7 @@ Evaluation sets and runs, LLM-as-judge, publish gates.
 | MBD service | `eurus-evaluation-service` |
 | Specification | MBD §6.19, §14 |
 | Spec slice | [`specs/evaluation.md`](../../../../../specs/evaluation.md) |
-| First built | W5 |
+| Steps | 16 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

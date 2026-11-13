@@ -1,6 +1,6 @@
 # Spec slice: connectorhub
 
-**App:** `apps/ai` · **MBD service:** `eurus-connector-hub` · **Source:** MBD §6.18, §19 · **First built:** W9, W11
+**App:** `apps/ai` · **MBD service:** `eurus-connector-hub` · **Source:** MBD §6.18, §19 · **Steps:** 28
 
 Connector instances, credential references, sync cursors, MCP tool servers.
 
@@ -10,7 +10,7 @@ Connector instances, credential references, sync cursors, MCP tool servers.
 
 - `/api/v1/connectors`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

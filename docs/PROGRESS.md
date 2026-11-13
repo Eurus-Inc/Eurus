@@ -2,6 +2,12 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-11-13 (working method)
+
+Changed how the work is done: one service per step, a review gate after each, ordered steps instead of a calendar
+([decision 0009](decisions/0009-service-by-service-review-gate.md), [build plan](BUILD-PLAN.md) sections 5 and 6). The large first
+slice is archived as the tag `archive/core-walking-skeleton` and is being re-cut into steps 1-10. Merged steps are listed here, one line each.
+
 ## 2026-11-13
 
 **Planning**

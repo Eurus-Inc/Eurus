@@ -1,6 +1,6 @@
 # Spec slice: conversation
 
-**App:** `apps/control` · **MBD service:** `eurus-conversation-service` · **Source:** MBD §6.5, §17.4 · **First built:** W2
+**App:** `apps/control` · **MBD service:** `eurus-conversation-service` · **Source:** MBD §6.5, §17.4 · **Steps:** 4
 
 Conversations, messages, citations, feedback, quick chat.
 
@@ -11,7 +11,7 @@ Conversations, messages, citations, feedback, quick chat.
 - `/api/v1/conversations`
 - `/api/v1/feedback`
 
-## In scope for the 90-day build
+## In scope
 
 TODO
 

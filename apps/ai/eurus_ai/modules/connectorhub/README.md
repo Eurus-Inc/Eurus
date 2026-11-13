@@ -7,7 +7,7 @@ Connector instances, credential references, sync cursors, MCP tool servers.
 | MBD service | `eurus-connector-hub` |
 | Specification | MBD §6.18, §19 |
 | Spec slice | [`specs/connectorhub.md`](../../../../../specs/connectorhub.md) |
-| First built | W9, W11 |
+| Steps | 28 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned

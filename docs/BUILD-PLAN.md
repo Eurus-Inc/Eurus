@@ -1,25 +1,25 @@
-# Eurus — 90-Day Build Plan (simplified)
+# Eurus — Build Plan (simplified, one service at a time)
 
-*Version 0.1 · 2026-11-13 · Companion to the Master Build Document (MBD v1.0) and the Build Guide.*
+*Version 0.2 · 2026-11-13 · Companion to the Master Build Document (MBD v1.0) and the Build Guide. Version 0.1 was a 13-week calendar; this version replaces it with ordered, individually reviewed steps.*
 
 ## 1. What this plan is
 
-The MBD plans the full product over 86 weeks with 58–77 people. This plan delivers a **working demo of every headline capability in 13 weeks, built by one person directing AI coding agents**.
+The MBD plans the full product over 86 weeks with 58–77 people. This plan delivers a **working demo of every headline capability, built by one person directing AI coding agents, one service at a time, with a review after every step**.
 
 | Setting | Value |
 |---|---|
 | Builder | One person plus AI coding agents |
-| Goal at week 13 | Every headline claim can be shown working end to end. Demo-grade, not production-hardened. |
-| Window | 13 weeks, Monday 2026-11-16 to Friday 2027-02-12 (assumed start; shift all dates together if it moves) |
+| Goal | Every headline claim can be shown working end to end. Demo-grade, not production-hardened. |
+| Pace | Set by review, not by a calendar. A step is one service on its own branch and pull request; the next step starts only after the previous one is reviewed (section 6). |
 | Source of truth | The MBD stays the specification. This plan only decides what is built now, what is simplified and what waits. |
 
-**The three simplifications that make 13 weeks possible**
+**The three simplifications that keep this buildable by one person**
 
 1. **Two backends instead of 19 services.** The 19 services become 19 modules inside two applications. Module boundaries, API paths and data ownership stay exactly as the MBD defines them, so any module can be split out into its own service later without redesign.
 2. **Fewer infrastructure parts.** One PostgreSQL replaces MongoDB and the message broker. Docker Compose replaces Kubernetes for daily work. Off-the-shelf tools replace custom platform components.
 3. **Depth is cut, breadth is kept.** Every capability exists, each with one or two real paths through it rather than every option the MBD lists.
 
-## 2. What "done" means at week 13
+## 2. What "done" means (the end of the whole plan)
 
 A scripted demo, run on a clean machine from one command, shows each of these:
 
@@ -71,33 +71,33 @@ flowchart LR
 
 Each module keeps its MBD name, API prefix and tables. A module may call another module only through that module's public interface; a lint rule fails the build otherwise. This is what keeps a later split cheap.
 
-| App | Module | MBD service | Spec | First built |
+| App | Module | MBD service | Spec | Steps (section 5) |
 |---|---|---|---|---|
-| control | `tenant` | eurus-tenant-service | §6.1 | W1 |
-| control | `identity` | eurus-identity-service | §6.2, §16 | W1 |
-| control | `dataset` | eurus-dataset-service | §6.3 | W2 |
-| control | `assistant` | eurus-assistant-service | §6.4, §13, §17.2 | W4 |
-| control | `conversation` | eurus-conversation-service | §6.5, §17.4 | W2 |
-| control | `governance` | eurus-governance-service | §6.9, §15 | W2 (audit), W5 |
-| control | `notification` | eurus-notification-service | §6.8 | W8 |
-| control | `analytics` | eurus-analytics-service | §6.7 | W8 |
-| control | `liveagent` | eurus-liveagent-service | §6.6, §17.11 | W8 |
-| control | `workflow` | eurus-workflow-service | §6.10, §18.4 | W9 |
-| ai | `gateway` | eurus-model-gateway | §6.15, §12 | W2, W3 |
-| ai | `ingestion` | eurus-ingestion-service | §6.11, §9 | W2, W3 |
-| ai | `retrieval` | eurus-retrieval-service | §6.13, §10 | W2, W3 |
-| ai | `orchestrator` | eurus-orchestrator-service | §6.14, §17.5 | W2, W4 |
-| ai | `guardrails` | eurus-guardrails-service | §6.16, §15.2 | W5 |
-| ai | `evaluation` | eurus-evaluation-service | §6.19, §14 | W5 |
-| ai | `knowledge` | eurus-knowledge-service | §6.12, §7, §8 | W6, W7 |
-| ai | `agentruntime` | eurus-agent-runtime | §6.17, §18.5 | W9 |
-| ai | `connectorhub` | eurus-connector-hub | §6.18, §19 | W9, W11 |
+| control | `tenant` | eurus-tenant-service | §6.1 | 1, 2 |
+| control | `identity` | eurus-identity-service | §6.2, §16 | 2, 12 |
+| control | `dataset` | eurus-dataset-service | §6.3 | 3 |
+| control | `assistant` | eurus-assistant-service | §6.4, §13, §17.2 | 13 |
+| control | `conversation` | eurus-conversation-service | §6.5, §17.4 | 4 |
+| control | `governance` | eurus-governance-service | §6.9, §15 | 20 |
+| control | `notification` | eurus-notification-service | §6.8 | 21 |
+| control | `analytics` | eurus-analytics-service | §6.7 | 22 |
+| control | `liveagent` | eurus-liveagent-service | §6.6, §17.11 | 23 |
+| control | `workflow` | eurus-workflow-service | §6.10, §18.4 | 26 |
+| ai | `gateway` | eurus-model-gateway | §6.15, §12 | 6, 11 |
+| ai | `ingestion` | eurus-ingestion-service | §6.11, §9 | 7 |
+| ai | `retrieval` | eurus-retrieval-service | §6.13, §10 | 8 |
+| ai | `orchestrator` | eurus-orchestrator-service | §6.14, §17.5 | 9, 14 |
+| ai | `guardrails` | eurus-guardrails-service | §6.16, §15.2 | 15 |
+| ai | `evaluation` | eurus-evaluation-service | §6.19, §14 | 16 |
+| ai | `knowledge` | eurus-knowledge-service | §6.12, §7, §8 | 18, 19 |
+| ai | `agentruntime` | eurus-agent-runtime | §6.17, §18.5 | 27 |
+| ai | `connectorhub` | eurus-connector-hub | §6.18, §19 | 28 |
 
 ### 3.3 Infrastructure: MBD choice versus this plan
 
-| Concern | MBD | 90-day plan | Why it is safe |
+| Concern | MBD | This plan | Why it is safe |
 |---|---|---|---|
-| Compute | Kubernetes, Helm, Argo CD, KEDA | Docker Compose daily; one Helm chart from W12 for the deployment-mode demos | Same container images either way |
+| Compute | Kubernetes, Helm, Argo CD, KEDA | Docker Compose daily; one Helm chart in the deployment-mode step (step 29) | Same container images either way |
 | Operational store | MongoDB, one database per tenant | PostgreSQL JSONB tables in the per-tenant schema | Access goes through repositories; a Mongo implementation can be added later |
 | Knowledge store | PostgreSQL + pgvector, schema per tenant, row-level security | Same | Kept as specified |
 | Graph | Neo4j Enterprise, one database per tenant | Neo4j Community with a mandatory `tenantId` property | This is the fallback the Build Guide already documents |
@@ -124,7 +124,7 @@ These are cheap to keep now and expensive to retrofit:
 
 ## 4. Scope
 
-### 4.1 Built in 13 weeks
+### 4.1 In scope
 
 | Area | Included |
 |---|---|
@@ -144,7 +144,7 @@ These are cheap to keep now and expensive to retrofit:
 | Analytics | One organization dashboard: usage, cost, feedback, unanswered questions |
 | Deployment | M1 (Compose or Helm), M3 hybrid split demo, M4 offline demo with local Llama. M2 is the same stack with one tenant. |
 
-### 4.2 Deferred until after week 13
+### 4.2 Deferred until after this plan
 
 | Deferred | MBD reference |
 |---|---|
@@ -159,62 +159,88 @@ These are cheap to keep now and expensive to retrofit:
 | M2 on AWS/GCP, custom data-plane agent, signed offline bundles | §23.10–§23.11 |
 | The other ~830 settings and the full 276-requirement acceptance suite | §27, §33 |
 
-## 5. Timeline
+## 5. Build order
 
-Six milestones, each a demo you can run. One theme per week keeps review manageable for one person.
+Steps, not weeks. **One step is one service (or one chassis area), on its own branch and pull request.** Nothing starts until the
+previous step has been reviewed (section 6). There are no calendar dates: the pace follows the reviews. Numbers after step 17 may
+be reordered as we learn; the rule that a step is one service does not change.
 
-```mermaid
-gantt
-    title Eurus 90-day build
-    dateFormat YYYY-MM-DD
-    axisFormat %d %b
-    section Foundation
-    W1 Foundations            :2026-11-16, 5d
-    W2 Walking skeleton (M1)  :2026-11-23, 5d
-    section Conversational
-    W3 Models, ingestion, retrieval :2026-11-30, 5d
-    W4 Assistants and turn pipeline (M2) :2026-12-07, 5d
-    W5 Guardrails, audit, evaluation :2026-12-14, 5d
-    section Knowledge
-    W6 Domain Packs, structured data :2026-12-21, 5d
-    W7 Knowledge graph (M3)   :2026-12-28, 5d
-    section Enterprise
-    W8 Channels, live agent, consoles :2027-01-04, 5d
-    section Agentic
-    W9 EWF, runtime, tools    :2027-01-11, 5d
-    W10 Studio, AI design, routing (M4) :2027-01-18, 5d
-    section Finish
-    W11 Connectors, budgets, breadth :2027-01-25, 5d
-    W12 Deployment modes (M5) :2027-02-01, 5d
-    W13 Demo hardening (M6)   :2027-02-08, 5d
-```
+### 5.1 Steps 1–10: the first core slice
 
-| Week | Dates | Build | Exit check |
-|---|---|---|---|
-| **W1** | 16–20 Nov | Monorepo, Compose stack (PostgreSQL, Neo4j, Redis, MinIO, Keycloak, Langfuse), shared chassis for both apps (auth, tenant context, errors, outbox, tracing), CI, agent instructions and spec slices | `docker compose up` gives two healthy apps; sign-in returns a token with a tenant claim |
-| **W2** | 23–27 Nov | **Walking skeleton.** Create organization, create dataset, upload a PDF, parse, chunk, embed, vector search, streamed answer with citation, turn stored, audit rows written | **M1:** end-to-end test green; two-tenant isolation test green; one trace spans the whole turn |
-| **W3** | 30 Nov–4 Dec | Gateway with four providers, model classes, routes, failover and usage ledger. More file types and OCR. Lexical channel, fusion, re-rank. | Same question answered on four providers; retrieval scores recorded on a first golden set |
-| **W4** | 7–11 Dec | Assistants and persona schema, layered prompts, full turn pipeline (rewrite, intent, clarify, abstain), history, regenerate, feedback, chat and data console screens | **M2: Conversational MVP.** A persona answers multi-turn questions with citations and refuses what it cannot ground |
-| **W5** | 14–18 Dec | Six guard checkpoints, personal-data redaction, injection defence, groundedness judge, hash-chained audit, evaluation module, publish gate | Injection attempt blocked; unsupported claim caught; an assistant cannot publish below the gate score |
-| **W6** | 21–25 Dec | Domain Pack format, validator, publish and bind; one starter pack; structured table ingestion; text-to-SQL channel. Planned as a light week. | A table question is answered by a validated read-only query |
-| **W7** | 28 Dec–1 Jan | Core ontology, extraction, entity resolution, graph retrieval channel fused into the turn, graph explorer, second starter pack | **M3: Beyond RAG.** Graph and structured questions beat vector-only on the golden set |
-| **W8** | 4–8 Jan | Widget, Teams app, live-agent hand-off and desk, external users, six persona templates, analytics dashboard, admin and governance consoles | One assistant live on three channels; a chat is handed to a human with context |
-| **W9** | 11–15 Jan | EWF schema and validator, compiler to LangGraph, checkpointed runs, human approval, tool registry, MCP tool server (HTTP/OpenAPI, email, one ITSM tool) | The MBD's IT-ticket example workflow (App. B2) runs, pauses for approval and resumes |
-| **W10** | 18–22 Jan | Workflow Studio canvas, plain-English to workflow drafting, JSONata generation with validation, classification cascade, routing tables, run monitor | **M4: Agentic.** A described workflow is drafted, published by a human, triggered by a classified request and completed |
-| **W11** | 25–29 Jan | Knowledge connectors (web crawl, SharePoint/OneDrive, Confluence), bring-your-own-key, budgets, chart answers, quick chat with temporary files, evaluation across providers | A connector sync feeds answers; a budget limit stops spend |
-| **W12** | 1–5 Feb | Helm chart; M3 hybrid split on a second machine through an outbound-only tunnel; M4 offline run with local Llama, embeddings and guard model | **M5: Deployment modes.** The demo script passes in M1, M3 and M4 |
-| **W13** | 8–12 Feb | Seed data and demo tenants, demo script for the 11 claims, bug fixing, README and operator notes, buffer | **M6: Final demo** from a clean machine with one command |
+The code for these exists and works (one large branch, archived as the tag `archive/core-walking-skeleton`). It is being split into
+ten single-service steps, in dependency order, so each can be reviewed alone. Steps 1–4 are the control plane (TypeScript), 5–9 the AI
+plane (Python), 10 joins them.
 
-## 6. How one person builds this with AI agents
+| Step | Service | Delivers |
+|---|---|---|
+| 1 | `control` chassis | Config, ids, error format, validation, pagination, tenant-schema database access, migrations, health, CI with a PostgreSQL service |
+| 2 | `control` tenant and token validation | Token checks (signature, issuer, audience, expiry, tenant claims), organization creation with a schema per tenant |
+| 3 | `control` dataset | Datasets, single-step upload with de-duplication, outbox, object store, dead-lettering of failing events |
+| 4 | `control` conversation | Conversations and messages, owner-only access, the internal message-append API |
+| 5 | `ai` chassis | The Python twin of steps 1–3: settings, database, tenant schema, outbox, token validation, API and worker entry points |
+| 6 | `ai` gateway | Model classes and the offline `local` provider that lets everything be tested without keys |
+| 7 | `ai` ingestion | Parse (text, Markdown, PDF), chunk, embed, store, announce; failure outcomes |
+| 8 | `ai` retrieval | Vector and keyword search fused by rank, filtered by tenant and dataset |
+| 9 | `ai` orchestrator | Grounded prompt, streamed answer with citations, no-answer rule, per-stage timings |
+| 10 | End to end | Development tokens and the script that runs the real processes together |
 
-The limiting resource is your review and decision time, not typing speed. The method below protects it.
+### 5.2 Steps 11–17: the rest of the Conversational core
 
-1. **Contract first.** Before a module is built, extract its endpoints and schemas from the MBD (§21, App. B) into OpenAPI and JSON Schema files in `contracts/`. Agents build against the contract, and tests check it.
-2. **Spec slices.** The MBD is too large for an agent to read. For each module, cut the relevant sections (column "Spec" in table 3.2) into a `specs/<module>.md` file of a few hundred lines, and mark what is in scope for the 90 days.
-3. **One module, one agent, one worktree.** Run independent modules in parallel in separate git worktrees. Good parallel pairs: W3 gateway and ingestion and retrieval; W8 widget and Teams and live agent; W9 runtime and tool server.
-4. **Tests are the review.** Each module ships with contract tests and one end-to-end test. Three suites run on every change from W2: end-to-end journey, two-tenant isolation, golden-set evaluation.
-5. **You own five things.** The contracts, the data model, the module boundaries, the prompts and the demo script. Agents own everything else.
-6. **Weekly rhythm.** Monday: slice specs and contracts. Tuesday to Thursday: agents build, you review and integrate. Friday: run the milestone check and record what slipped.
+| Step | Service | Delivers |
+|---|---|---|
+| 11 | `ai` gateway, real providers | Anthropic adapter, then OpenAI; routes, failover, usage ledger, spend cap |
+| 12 | `control` identity | Keycloak sign-in replacing the development tokens |
+| 13 | `control` assistant | Assistants and personas, prompt registry, persona templates |
+| 14 | `ai` orchestrator, stages | History in the prompt, query rewrite, intent and clarification, regenerate, feedback |
+| 15 | `ai` guardrails | Personal-data redaction, injection defence, moderation, the six checkpoints |
+| 16 | `ai` evaluation | Golden sets, groundedness judge, publish gate |
+| 17 | `web` | Chat screen with streaming and citations, data console, minimal admin |
+
+### 5.3 After the Conversational core
+
+| Step | Service | Delivers |
+|---|---|---|
+| 18 | `ai` knowledge, domain packs | Domain Pack format, validation, publish and bind, structured tables, text-to-SQL |
+| 19 | `ai` knowledge, graph | Core ontology, extraction, entity resolution, graph retrieval, graph explorer |
+| 20 | `control` governance | Hash-chained audit log, policies, approvals, answer provenance |
+| 21 | `control` notification | Email, in-app and webhook notifications |
+| 22 | `control` analytics | Organization dashboard: usage, cost, feedback, unanswered questions |
+| 23 | `control` liveagent | Hand-off to a human, queues, live sessions |
+| 24 | Channel: widget | Embeddable assistant |
+| 25 | Channel: Teams | Teams app |
+| 26 | `control` workflow | EWF schema and validator, tool registry, AI-drafted workflows, classification and routing tables |
+| 27 | `ai` agentruntime | Compile to LangGraph, checkpointed runs, human approval |
+| 28 | `ai` connectorhub | MCP tool server, knowledge connectors |
+| 29 | Deployment modes | Helm chart, hybrid split demo, offline run with local Llama |
+
+### 5.4 Checkpoints
+
+A checkpoint is a demo you can run, reached when its last step is merged.
+
+| After step | You can show | Claims from section 2 |
+|---|---|---|
+| 4 | The control plane on its own: organizations, datasets, uploads, conversations, with isolation tests | 1 (isolation) |
+| 10 | The walking skeleton: `make e2e` uploads a document, indexes it, answers with a citation, stores the turn | 1, 2 (offline provider) |
+| 17 | The Conversational core with real models, sign-in, personas, guard checks and a chat screen | 1, 2, 5 (partly), 6, 7 (partly) |
+| 25 | Knowledge graph, governance, live agent and channels added | 3, 4, 7, 10 |
+| 29 | Everything, including agentic workflows and the three deployment modes | all 11 |
+
+## 6. How one person builds this with AI agents: one service at a time
+
+The limiting resource is your review time. These are rules, not suggestions.
+
+1. **One service per step.** One branch (`step/NN-name`) and one pull request per step. Never two services in one step.
+2. **Review gate.** I build the step on its branch, run its tests, and leave the changes **uncommitted** in your working tree. I stop and
+   give a short walkthrough: what it does, what it does not do, which files to read first, test results. You review in your editor's diff.
+3. **Then the pull request.** When you approve (or after I fix what you ask), I commit under your name, push, and give you the link. You merge.
+4. **I never start the next step on my own.** Only after you say the previous one is approved or merged.
+5. **Contract first.** Before a service is built, its endpoints and schemas (MBD §21, App. B) go into `contracts/`. Code and tests follow the contract.
+6. **Spec slices.** The MBD is too large to read whole. Each service has a `specs/<module>.md` of a few hundred lines, stating what is in scope.
+7. **Tests are the review.** Each step ships its own tests, including a cross-tenant check where data is involved. The end-to-end run (`make e2e`) joins in from step 10.
+8. **Agents help with reading, not with building several things at once.** Parallel agents are used for read-only work (slicing specs, an independent review of a step), never to build two services in the same step.
+9. **You own five things.** The contracts, the data model, the module boundaries, the prompts and the demo script.
+10. **Stacked pull requests.** While earlier steps are still waiting for review, a step's pull request is based on the previous step's branch, so GitHub shows only that step's changes. When the previous step merges, the base is changed to `main`.
+11. No co-author line or AI attribution in commits or pull request text.
 
 **Repository layout**
 
@@ -235,31 +261,32 @@ eurus/
 
 | Risk | Signal | Response |
 |---|---|---|
-| Review bottleneck: agents produce faster than one person can verify | A milestone check fails two Fridays in a row | Stop new modules; spend the week on tests and integration |
-| Knowledge-graph answer quality is poor | W7 golden set shows no gain over vector-only | Narrow the demo to one starter pack and a curated corpus |
-| Workflow drafting produces invalid workflows | Under half of drafts validate in W10 | Constrain drafting to a template library plus parameter filling |
-| Offline Llama quality or hardware limits | W12 answers unusable on local hardware | Demo M4 with a smaller corpus; keep the claim to "runs offline" |
-| Teams app setup and tenant approval delays | No Teams test tenant by W6 | Request the tenant in W1; fall back to the widget for the channel demo |
-| Late December availability | W6 and W7 lose days | W6 is planned light; W13 is the buffer |
-| Model spend | Evaluation and extraction runs grow | Set a monthly cap in the gateway from W3; use `chat.fast` for extraction |
+| Review is the bottleneck, so the pace slips | A finished step waits for review for more than a few days | Do nothing new; shrink the next step, or review together in one sitting |
+| Knowledge-graph answer quality is poor | Step 19: no gain over vector-only on the golden set | Narrow the demo to one starter pack and a curated corpus |
+| Workflow drafting produces invalid workflows | Step 26: under half of drafts validate | Constrain drafting to a template library plus parameter filling |
+| Offline Llama quality or hardware limits | Step 29: answers unusable on local hardware | Demo with a smaller corpus; keep the claim to "runs offline" |
+| Teams app setup and tenant approval delays | No Teams test tenant before step 24 | Request the tenant before step 24; fall back to the widget for the channel demo |
+| Model spend | Evaluation and extraction runs grow | Set a monthly cap in the gateway at step 11; use `chat.fast` for extraction |
+| A review edit to an early step | Later steps copy code from it | One step is in flight at a time, so later steps are cut from the reviewed tip; nothing needs rebasing |
 
-**Cut order if the plan slips**, least damaging first: Teams app, Confluence and SharePoint connectors, quick chat, chart answers, analytics dashboard, the second starter pack, the M3 hybrid demo. Do not cut the isolation test, the gateway rule, the guard checkpoints or the audit log.
+**Cut order if scope must shrink**, least damaging first: Teams (step 25), the Confluence and SharePoint connectors (28), analytics (22), the second starter pack (18), the hybrid split demo (29). Do not cut the isolation tests, the gateway rule, the guard checkpoints or the audit log.
 
 ## 8. What this plan does not give you
 
 - **Not production-ready.** No load testing, security testing, disaster recovery or operational readiness. Do not put customer data on it.
 - **Not the MBD's architecture at scale.** Two applications and one PostgreSQL will not carry the MBD's design load. The module boundaries make the later split mechanical, but it is still work.
 - **Not legacy parity.** No legacy tenant is migrated, and parity with the legacy system is not tested.
-- **A realistic path to production** after week 13 is the MBD's own plan, entered at roughly its week 10 with the walking skeleton, contracts and most module logic already in place.
+- **A realistic path to production** after the last step is the MBD's own plan, entered at roughly its week 10 with the walking skeleton, contracts and most module logic already in place.
 
-## 9. Decisions needed in week 1
+## 9. Decisions needed, and before which step
 
-| Decision | Recommended default |
-|---|---|
-| Start date | Monday 2026-11-16 |
-| Model provider accounts and keys | Anthropic and OpenAI in W1; Gemini by W3; local Llama through an OpenAI-compatible server |
-| Monthly model spend cap for the build | Set one before W3; the MBD suggests USD 15,000 for a full team, far more than a solo build needs |
-| Microsoft 365 developer tenant for Teams | Request in W1 |
-| ITSM system for the agentic demo | A ServiceNow developer instance or Jira Service Management free tier |
-| Second machine for the hybrid and offline demos | Any machine able to run the Compose stack; a GPU helps for local Llama |
-| Demo corpus and domains for the two starter packs | Pick two of the MBD's four starter packs (§7.10) by W5 |
+| Needed before | Decision | Recommended default |
+|---|---|---|
+| Step 11 | Model provider accounts and keys | Anthropic first, then OpenAI; Gemini and a local Llama (through an OpenAI-compatible server) as later gateway work |
+| Step 11 | Monthly model spend cap for the build | Set one before the first real provider call; the MBD suggests USD 15,000 for a full team, far more than a solo build needs |
+| Step 12 | Keycloak locally | The container image is about 500 MB; confirm there is disk space first |
+| Step 18 | Starter Domain Packs and a demo corpus | Pick two of the MBD's four starter packs (§7.10) |
+| Step 24 | Microsoft 365 developer tenant for Teams | Request it before step 24; approval can be slow |
+| Step 27 | ITSM system for the agentic demo | A ServiceNow developer instance or Jira Service Management free tier |
+| Step 29 | Second machine for the hybrid and offline demos | Any machine able to run the Compose stack; a GPU helps for local Llama |
+| Before the first deployment | Where `dev`, `civic` and `prod` run | Not decided; deployed environments also need token keys and an issuer configured (see `docs/DEPLOYMENT.md`) |

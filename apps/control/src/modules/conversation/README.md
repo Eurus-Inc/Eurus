@@ -7,7 +7,7 @@ Conversations, messages, citations, feedback, quick chat.
 | MBD service | `eurus-conversation-service` |
 | Specification | MBD §6.5, §17.4 |
 | Spec slice | [`specs/conversation.md`](../../../../../specs/conversation.md) |
-| First built | W2 |
+| Steps | 4 (see docs/BUILD-PLAN.md, section 5) |
 | Status | Skeleton only: no endpoints or tables yet |
 
 ## API prefixes owned
