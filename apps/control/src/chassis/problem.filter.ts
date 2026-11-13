@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { Problem } from './problem';
 
 const GENERIC_CODES: Record<number, string> = {
   400: 'EUR-API-0400',
@@ -25,10 +26,9 @@ export class ProblemFilter implements ExceptionFilter {
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     // Never leak internals for unexpected errors.
     const detail = exception instanceof HttpException ? exception.message : 'Unexpected error';
-    if (!(exception instanceof HttpException)) {
-      console.error(exception);
-    }
+    if (!(exception instanceof HttpException)) console.error(exception);
 
+    const code = exception instanceof Problem ? exception.code : (GENERIC_CODES[status] ?? 'EUR-API-0500');
     reply
       .status(status)
       .header('content-type', 'application/problem+json')
@@ -38,8 +38,9 @@ export class ProblemFilter implements ExceptionFilter {
         status,
         detail,
         instance: request.url,
-        code: GENERIC_CODES[status] ?? 'EUR-API-0500',
+        code,
         requestId: request.headers?.['x-request-id'],
+        ...(exception instanceof Problem && exception.errors ? { errors: exception.errors } : {}),
       });
   }
 }

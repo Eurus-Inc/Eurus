@@ -1,0 +1,25 @@
+import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { RolesAllowed, Tenant } from '../../chassis/auth';
+import { parseObject } from '../../chassis/validate';
+import { TenantContext } from '../../chassis/tenant-context';
+import { TenantService } from './tenant.service';
+
+@Controller('api/v1/orgs')
+export class TenantController {
+  constructor(@Inject(TenantService) private readonly service: TenantService) {}
+
+  @Post()
+  @RolesAllowed('PlatformAdmin')
+  create(@Body() body: unknown) {
+    const input = parseObject<{ name: string; orgKey?: string }>(body, {
+      name: { type: 'string', required: true, min: 2, max: 120 },
+      orgKey: { type: 'string', pattern: /^[a-z0-9]{3,32}$/ },
+    });
+    return this.service.create(input.name, input.orgKey);
+  }
+
+  @Get('current')
+  current(@Tenant() ctx: TenantContext) {
+    return this.service.current(ctx);
+  }
+}

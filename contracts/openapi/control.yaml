@@ -1,24 +1,224 @@
 openapi: 3.1.0
 info:
   title: Eurus control plane API
-  version: 0.0.0
-  description: Public API of apps/control. Endpoints are added per module, contract first.
+  version: 0.1.0
+  description: Public API of apps/control. Slice 1 of the core product. Every error is application/problem+json.
 servers:
   - url: http://localhost:8080
+security:
+  - bearer: []
 paths:
   /healthz/live:
-    get:
-      summary: Liveness
-      responses:
-        '200':
-          description: The process answers
+    get: { summary: Liveness, security: [], responses: { '200': { description: The process answers } } }
   /healthz/ready:
-    get:
-      summary: Readiness and module list
+    get: { summary: Readiness and module list, security: [], responses: { '200': { description: The app is ready } } }
+  /api/v1/orgs:
+    post:
+      summary: Create an organization (PlatformAdmin)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OrgCreate' } } } }
       responses:
-        '200':
-          description: The app is ready
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/orgs/current:
+    get:
+      summary: The caller's organization
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+  /api/v1/datasets:
+    post:
+      summary: Create a dataset (Admin, OrgAdmin, DatasetAdmin)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DatasetCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Dataset' } } } }
+    get:
+      summary: List datasets
+      parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DatasetPage' } } } }
+  /api/v1/datasets/{datasetId}:
+    get:
+      summary: Read a dataset, with document counts by status
+      parameters: [ { $ref: '#/components/parameters/datasetId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Dataset' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/datasets/{datasetId}/documents:
+    post:
+      summary: Upload a document (slice-1 single step; raw body, Content-Type is the media type)
+      parameters:
+        - { $ref: '#/components/parameters/datasetId' }
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 255 } }
+      requestBody: { required: true, content: { text/plain: {}, text/markdown: {}, application/pdf: {} } }
+      responses:
+        '202': { description: 'Accepted; indexing started', content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '200': { description: 'Same content already in the dataset', content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+    get:
+      summary: List documents
+      parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+  /api/v1/datasets/{datasetId}/documents/{documentId}:
+    get:
+      summary: Read a document
+      parameters: [ { $ref: '#/components/parameters/datasetId' }, { name: documentId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+  /api/v1/conversations:
+    post:
+      summary: Create a conversation over datasets
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+    get:
+      summary: List the caller's conversations
+      parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationPage' } } } }
+  /api/v1/conversations/{conversationId}:
+    get:
+      summary: Read a conversation (owner only; others get 404)
+      parameters: [ { $ref: '#/components/parameters/conversationId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+  /api/v1/conversations/{conversationId}/messages:
+    get:
+      summary: Messages, oldest first
+      parameters: [ { $ref: '#/components/parameters/conversationId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MessagePage' } } } }
+  /internal/v1/conversations/{conversationId}/messages:
+    post:
+      summary: Append a user and an assistant message (called by the orchestrator; never routed by the edge)
+      parameters: [ { $ref: '#/components/parameters/conversationId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MessagesAppend' } } } }
+      responses:
+        '201': { description: Stored, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Message' } } } } } } }
 components:
-  schemas:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+    datasetId: { name: datasetId, in: path, required: true, schema: { type: string, format: uuid } }
+    conversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
     Problem:
-      $ref: ../schemas/problem.schema.json
+      description: Error
+      content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } }
+  schemas:
+    OrgCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        orgKey: { type: string, pattern: '^[a-z0-9]{3,32}$' }
+    Organization:
+      type: object
+      required: [orgId, orgKey, name, status, createdAt]
+      properties:
+        orgId: { type: string, format: uuid }
+        orgKey: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active] }
+        createdAt: { type: string, format: date-time }
+    DatasetCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+    Dataset:
+      type: object
+      required: [datasetId, name, status, createdAt, updatedAt]
+      properties:
+        datasetId: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        status: { type: string }
+        counts: { type: object, additionalProperties: { type: integer }, description: Documents by status }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Document:
+      type: object
+      required: [documentId, datasetId, title, mediaType, sizeBytes, status, createdAt]
+      properties:
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        title: { type: string }
+        mediaType: { type: string }
+        sizeBytes: { type: integer }
+        status: { type: string, enum: [indexing, indexed, partially_indexed, failed] }
+        chunkCount: { type: integer }
+        errorCode: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ConversationCreate:
+      type: object
+      required: [datasetIds]
+      additionalProperties: false
+      properties:
+        datasetIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+        title: { type: string, maxLength: 200 }
+    Conversation:
+      type: object
+      required: [conversationId, datasetIds, status, createdAt, updatedAt]
+      properties:
+        conversationId: { type: string, format: uuid }
+        title: { type: [string, 'null'] }
+        datasetIds: { type: array, items: { type: string, format: uuid } }
+        status: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Citation:
+      type: object
+      required: [index, documentId, datasetId, title, chunkId, snippet]
+      properties:
+        index: { type: integer, minimum: 1 }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        title: { type: string }
+        chunkId: { type: string, format: uuid }
+        snippet: { type: string }
+        pageFrom: { type: [integer, 'null'] }
+        pageTo: { type: [integer, 'null'] }
+    Message:
+      type: object
+      required: [messageId, conversationId, seq, role, content, citations, createdAt]
+      properties:
+        messageId: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        seq: { type: integer }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        answerMeta: { type: object }
+        createdAt: { type: string, format: date-time }
+    MessagesAppend:
+      type: object
+      required: [user, assistant]
+      additionalProperties: false
+      properties:
+        user: { type: object, required: [content], properties: { content: { type: string } } }
+        assistant:
+          type: object
+          required: [content]
+          properties:
+            messageId: { type: string, format: uuid }
+            content: { type: string }
+            citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+            answerMeta: { type: object }
+    DatasetPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Dataset' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    DocumentPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Document' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    ConversationPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Conversation' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    MessagePage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Message' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    PageInfo:
+      type: object
+      properties:
+        nextCursor: { type: [string, 'null'] }
+        limit: { type: integer }
