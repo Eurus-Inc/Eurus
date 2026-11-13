@@ -1,39 +1,30 @@
 # Spec slice: tenant
+**App:** `apps/control` · **MBD service:** `eurus-tenant-service` · **Source:** MBD §6.1, §21.13 · **First built:** W1 (slice 1 of the core product)
 
-**App:** `apps/control` · **MBD service:** `eurus-tenant-service` · **Source:** MBD §6.1 · **First built:** W1
-
-Organizations, plans and quotas, tenant settings, provisioning, BYOK credential references.
-
-> Not yet sliced. Before building this module, copy the relevant parts of the source sections here and fill in every heading below. Keep it to a few hundred lines.
+Organizations and their provisioning. In slice 1 only: create an organization, read the current one.
 
 ## API prefixes owned
-
 - `/api/v1/orgs`
 
-## In scope for the 90-day build
+## In scope (slice 1)
+| Method | Path | Role | Result |
+|---|---|---|---|
+| POST | `/api/v1/orgs` | PlatformAdmin | `{name, orgKey?}` → 201 `Organization`. MBD returns 202 plus a provisioning saga; slice 1 provisions synchronously. (MBD §21.13) |
+| GET | `/api/v1/orgs/current` | any authenticated | `Organization` of the token's tenant |
 
-TODO
+`Organization`: `{orgId, orgKey, name, status: "active", createdAt}`. `orgKey` is derived from the name when omitted and must match `^[a-z0-9]{3,32}$`; a duplicate returns 409 `EUR-ORG-0409` (MBD ORG-0003 is the validation code, 409 is the generic conflict).
 
-## Out of scope (deferred)
-
-TODO
-
-## Endpoints
-
-TODO: list from MBD §21.13; add to `contracts/openapi/`.
+## Provisioning (synchronous)
+In one transaction: insert into `platform.orgs`, create schema `t_<orgKey>`, run every control module's tenant migrations. The AI plane creates its own tenant tables lazily (see ingestion).
 
 ## Data owned
+`platform.orgs(org_id uuid pk, org_key text unique, name text, status text, created_at timestamptz)`.
 
-TODO: tables from MBD §20.
-
-## Events published and consumed
-
-TODO: from MBD §21.15.
-
-## Settings
-
-TODO: from MBD §27.
+## Out of scope (deferred)
+Provisioning saga with retry, key-availability, branding, settings versions, plans and quotas, BYOK credentials, disable/restore/delete, `orgs/resolve`.
 
 ## Acceptance checks
-
-TODO
+- A PlatformAdmin token can create an org; the schema `t_<orgKey>` exists afterwards.
+- A non-admin token gets 403; no token gets 401; both as problem+json.
+- A duplicate key gets 409.
+- `GET /orgs/current` returns the token's tenant only.

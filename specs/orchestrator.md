@@ -1,39 +1,22 @@
 # Spec slice: orchestrator
-
-**App:** `apps/ai` · **MBD service:** `eurus-orchestrator-service` · **Source:** MBD §6.14, §17.5 · **First built:** W2, W4
-
-Conversational turn pipeline, SSE streaming, intent, clarification, answer generation.
-
-> Not yet sliced. Before building this module, copy the relevant parts of the source sections here and fill in every heading below. Keep it to a few hundred lines.
+**App:** `apps/ai` · **MBD service:** `eurus-orchestrator-service` · **Source:** MBD §6.14, §17.5, §21.11 · **First built:** W2
 
 ## API prefixes owned
-
 - `/api/v1/chat`
 
-## In scope for the 90-day build
+## In scope (slice 1)
+`POST /api/v1/chat/conversations/{conversationId}/turns` with `{message}` → Server-Sent Events (MBD §21.11 conventions: `id: <streamId>:<seq>`, `event`, single-line JSON `data`, `retry: 3000` once, `: ping` heartbeats).
 
-TODO
+Event order: `turn.started {messageId}` → `status {stage: retrieving}` → `status {stage: generating}` → `delta {text}`… → `citation {index, documentId, datasetId, title, chunkId, snippet, pageFrom, pageTo}`… → `turn.completed {messageId, answerMeta}`. On failure after the stream has begun: `error {Problem}` as the last event. (MBD §17.5.7 names the token event `delta`; §6.14 agrees, §17.5.7 line 2159 says `token`. `delta` is used.)
+
+Pipeline: load the conversation from the conversation module over its internal HTTP API, forwarding the caller's own bearer token → `retrieve` over the conversation's datasets → build a grounded prompt (numbered sources, "answer only from the sources, cite with [n]", answer-or-say-you-cannot) → `chat_stream` (`chat.standard`) → keep only citations whose `[n]` appear in the answer → store the user and assistant messages through `POST /internal/v1/conversations/{id}/messages`.
+
+**No-answer rule:** when retrieval returns nothing, the pipeline does not call the model; it streams a fixed "I could not find this in the available sources" text with no citations (MBD §11.2).
+
+`answerMeta`: `{model, timings{retrieveMs, firstTokenMs, totalMs}, chunkIds, groundedness: null}`. Per-stage timings are recorded from day one (latency practice, `docs/ARCHITECTURE.md`).
 
 ## Out of scope (deferred)
-
-TODO
-
-## Endpoints
-
-TODO: list from MBD §21.13; add to `contracts/openapi/`.
-
-## Data owned
-
-TODO: tables from MBD §20.
-
-## Events published and consumed
-
-TODO: from MBD §21.15.
-
-## Settings
-
-TODO: from MBD §27.
+Guard checkpoints, query rewrite, intent and clarification, groundedness check, regenerate/edit, resumable streams (`Last-Event-ID`), assistants and personas, history in the prompt (single-turn only in slice 1), images and visual answers.
 
 ## Acceptance checks
-
-TODO
+After a document is indexed, a question about it streams a cited answer and the turn is stored; a question the sources cannot answer returns the no-answer text without calling the model; another user's conversation id returns 404; the first `delta` arrives before the model has finished.

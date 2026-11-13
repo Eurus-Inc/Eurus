@@ -1,41 +1,17 @@
 # Spec slice: identity
+**App:** `apps/control` · **MBD service:** `eurus-identity-service` · **Source:** MBD §6.2, §16.3–§16.4 · **First built:** W1
 
-**App:** `apps/control` · **MBD service:** `eurus-identity-service` · **Source:** MBD §6.2, §16 · **First built:** W1
+In slice 1 the identity module owns only **token validation**: turning a bearer token into a `TenantContext`. Users, groups, invitations, the Eurus STS and API keys are deferred.
 
-Users, groups, roles, invitations, service accounts, API keys; hosts the Eurus STS.
+## Token validation (MBD §16.4)
+- Signature verified against a JWKS URL (`EURUS_PLATFORM_OIDC_JWKS_URL`, used with Keycloak later) or, for local development, a static public key (`EURUS_PLATFORM_JWT_PUBLIC_KEY_FILE`, ES256).
+- `iss` must equal `EURUS_PLATFORM_OIDC_ISSUER`; `aud` must contain `eurus-api`; clock skew 60 s.
+- Claims: `sub`; `eurus.tid` = orgKey (`_platform` for PlatformAdmin-only tokens); `eurus.oid` = orgId; `eurus.roles` = string[]; `eurus.ctx`.
+- The tenant comes **only** from `eurus.tid`. A `_platform` token has no tenant and may call only PlatformAdmin routes.
+- Roles: PlatformAdmin, OrgAdmin, Admin, DatasetAdmin, User, ExternalUser, Builder, LiveAgent, Auditor.
 
-> Not yet sliced. Before building this module, copy the relevant parts of the source sections here and fill in every heading below. Keep it to a few hundred lines.
-
-## API prefixes owned
-
-- `/api/v1/users`
-- `/api/v1/groups`
-- `/api/v1/auth`
-
-## In scope for the 90-day build
-
-TODO
-
-## Out of scope (deferred)
-
-TODO
-
-## Endpoints
-
-TODO: list from MBD §21.13; add to `contracts/openapi/`.
-
-## Data owned
-
-TODO: tables from MBD §20.
-
-## Events published and consumed
-
-TODO: from MBD §21.15.
-
-## Settings
-
-TODO: from MBD §27.
+## Local development tokens
+`tools/dev-token.mjs` creates a key pair on first use (in `.dev-keys/`, git-ignored) and prints signed tokens. It stands in for Keycloak until sign-in is built; the validation code is the real production path.
 
 ## Acceptance checks
-
-TODO
+Valid token accepted; expired, wrong issuer, wrong audience, bad signature, missing `eurus.tid` each return 401 `EUR-API-0401`; a body, query or header carrying an org key is ignored.
