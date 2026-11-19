@@ -1,5 +1,5 @@
 # Build context: repository root.  docker build -f apps/web/Dockerfile .
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/control/package.json apps/control/
