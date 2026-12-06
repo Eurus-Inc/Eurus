@@ -10,3 +10,6 @@ __pycache__/
 .env.local
 .DS_Store
 .docker-config/contexts/
+.Eurus/
+# Local development signing keys (created by tools/dev-token.mjs). Never commit these.
+.dev-keys/

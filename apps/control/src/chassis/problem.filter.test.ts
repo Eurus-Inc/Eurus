@@ -1,0 +1,59 @@
+// Tests for problem.filter.ts. A fake "reply" records what the filter sends, so no server is needed.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Problem, notFound } from './problem';
+import { ProblemFilter } from './problem.filter';
+
+function render(exception: unknown) {
+  const out: { status?: number; headers: Record<string, string>; body?: Record<string, unknown> } = { headers: {} };
+  const reply = {
+    status(s: number) { out.status = s; return reply; },
+    header(k: string, v: string) { out.headers[k] = v; return reply; },
+    send(b: Record<string, unknown>) { out.body = b; return reply; },
+  };
+  const host = {
+    switchToHttp: () => ({ getResponse: () => reply, getRequest: () => ({ url: '/api/v1/x', headers: { 'x-request-id': 'r-1' } }) }),
+  };
+  new ProblemFilter().catch(exception, host as never);
+  return out;
+}
+
+test('a Problem keeps its own code, detail and field errors', () => {
+  const r = render(new Problem(400, 'EUR-API-0400', 'bad', [{ pointer: '/a', code: 'required', message: 'Required' }]));
+  assert.equal(r.status, 400);
+  assert.equal(r.headers['content-type'], 'application/problem+json');
+  assert.equal(r.body?.code, 'EUR-API-0400');
+  assert.equal(r.body?.detail, 'bad');
+  assert.equal(r.body?.instance, '/api/v1/x');
+  assert.equal(r.body?.requestId, 'r-1');
+  assert.deepEqual(r.body?.errors, [{ pointer: '/a', code: 'required', message: 'Required' }]);
+});
+
+test('a domain code at 1000 or above is kept', () => {
+  const r = render(notFound('EUR-DATA-1004', 'Dataset'));
+  assert.equal(r.status, 404);
+  assert.equal(r.body?.code, 'EUR-DATA-1004');
+  assert.equal(r.body?.detail, 'Dataset not found');
+  assert.equal('errors' in (r.body ?? {}), false);
+});
+
+test('plain Nest exceptions map to the generic code for their status', () => {
+  assert.equal(render(new NotFoundException()).body?.code, 'EUR-API-0404');
+  assert.equal(render(new BadRequestException()).body?.code, 'EUR-API-0400');
+  assert.equal(render(new NotFoundException()).body?.title, 'Not Found');
+});
+
+test('an unexpected error is a 500 and does not leak its message', () => {
+  const original = console.error;
+  console.error = () => undefined;
+  try {
+    const r = render(new Error('password=hunter2 in connection string'));
+    assert.equal(r.status, 500);
+    assert.equal(r.body?.code, 'EUR-API-0500');
+    assert.equal(r.body?.detail, 'Unexpected error');
+    assert.ok(!JSON.stringify(r.body).includes('hunter2'));
+  } finally {
+    console.error = original;
+  }
+});

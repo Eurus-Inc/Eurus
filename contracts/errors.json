@@ -9,5 +9,6 @@
   "EUR-API-0429": "Rate limited",
   "EUR-API-0500": "Unexpected error",
   "EUR-API-0503": "Dependency unavailable",
-  "EUR-API-0504": "Deadline exceeded"
+  "EUR-API-0504": "Deadline exceeded",
+  "EUR-ORG-0409": "Organization key already in use"
 }

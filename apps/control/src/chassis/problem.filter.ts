@@ -1,5 +1,8 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { STATUS_CODES } from 'node:http';
+import { Problem } from './problem';
 
+/** Code used when a plain HTTP error (not one of our Problems) comes through, chosen by its status. */
 const GENERIC_CODES: Record<number, string> = {
   400: 'EUR-API-0400',
   401: 'EUR-API-0401',
@@ -13,7 +16,7 @@ const GENERIC_CODES: Record<number, string> = {
   504: 'EUR-API-0504',
 };
 
-/** Renders every error as RFC 9457 application/problem+json. */
+/** Catches every error in the app and answers in the standard RFC 9457 "problem+json" format. */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,23 +26,25 @@ export class ProblemFilter implements ExceptionFilter {
 
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    // Never leak internals for unexpected errors.
+    // An error we did not expect may contain internals (a connection string, a file path).
+    // Log it for us, but tell the client nothing beyond "Unexpected error".
     const detail = exception instanceof HttpException ? exception.message : 'Unexpected error';
-    if (!(exception instanceof HttpException)) {
-      console.error(exception);
-    }
+    if (!(exception instanceof HttpException)) console.error(exception);
 
+    const code = exception instanceof Problem ? exception.code : (GENERIC_CODES[status] ?? 'EUR-API-0500');
     reply
       .status(status)
       .header('content-type', 'application/problem+json')
       .send({
         type: 'about:blank',
-        title: HttpStatus[status] ?? 'Error',
+        title: STATUS_CODES[status] ?? 'Error',
         status,
         detail,
         instance: request.url,
-        code: GENERIC_CODES[status] ?? 'EUR-API-0500',
+        code,
+        // Lets a support engineer find this request in the logs.
         requestId: request.headers?.['x-request-id'],
+        ...(exception instanceof Problem && exception.errors ? { errors: exception.errors } : {}),
       });
   }
 }
