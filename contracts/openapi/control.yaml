@@ -5,20 +5,96 @@ info:
   description: Public API of apps/control. Endpoints are added per module, contract first.
 servers:
   - url: http://localhost:8080
+# Every route needs a bearer token unless it says `security: []`. The tenant is read only from the token's
+# `eurus.tid` claim; no header, query or body value can choose it. Every error is application/problem+json.
+security:
+  - bearer: []
 paths:
   /healthz/live:
     get:
       summary: Liveness
+      security: []
       responses:
         '200':
           description: The process answers
   /healthz/ready:
     get:
       summary: Readiness and module list
+      security: []
       responses:
         '200':
           description: The app is ready
+  /api/v1/orgs:
+    post:
+      summary: Create an organization and its tenant schema (PlatformAdmin only)
+      description: Provisioning is synchronous. If any step fails nothing is kept (no org row and no schema).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/orgs/current:
+    get:
+      summary: The caller's own organization (any tenant token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
 components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema:
+            $ref: ../schemas/problem.schema.json
   schemas:
     Problem:
       $ref: ../schemas/problem.schema.json
+    OrgCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        orgKey:
+          type: string
+          pattern: '^[a-z0-9]{3,32}$'
+          description: Derived from the name when omitted.
+    Organization:
+      type: object
+      required: [orgId, orgKey, name, status, createdAt]
+      properties:
+        orgId: { type: string, format: uuid }
+        orgKey: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [active] }
+        createdAt: { type: string, format: date-time }

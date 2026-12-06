@@ -1,10 +1,12 @@
+// Whole-app tests: the real app (all modules and the chassis) starts against the real database,
+// and requests are sent to it in memory, without opening a network port.
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
-import { ProblemFilter } from './chassis/problem.filter';
+import { configureApp } from './bootstrap';
 import { tenantResourceNames } from './chassis/tenant-context';
 
 let app: NestFastifyApplication;
@@ -12,7 +14,7 @@ let app: NestFastifyApplication;
 before(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
-  app.useGlobalFilters(new ProblemFilter());
+  configureApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 });
@@ -27,7 +29,7 @@ test('liveness answers', async () => {
   assert.deepEqual(res.json(), { status: 'ok' });
 });
 
-test('readiness lists all ten control-plane modules', async () => {
+test('readiness reaches the real database and lists all ten control-plane modules', async () => {
   const res = await app.inject({ method: 'GET', url: '/healthz/ready' });
   assert.equal(res.statusCode, 200);
   const names = res.json().modules.map((m: { name: string }) => m.name);
@@ -43,6 +45,12 @@ test('readiness lists all ten control-plane modules', async () => {
     'liveagent',
     'workflow',
   ]);
+});
+
+test('start-up created the platform schema', async () => {
+  const { Db } = await import('./chassis/db');
+  const rows = await app.get(Db).pool.query(`SELECT 1 FROM information_schema.schemata WHERE schema_name = 'platform'`);
+  assert.equal(rows.rowCount, 1);
 });
 
 test('unknown routes return problem+json', async () => {

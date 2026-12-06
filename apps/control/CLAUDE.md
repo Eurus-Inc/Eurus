@@ -1,7 +1,9 @@
 # apps/control: control plane (TypeScript, NestJS 11 on Fastify)
 
 Ten modules in `src/modules/<name>`, each a Nest module with `index.ts` as its only public entry point.
-Shared chassis in `src/chassis` (tenant context, problem+json filter, health).
+Shared chassis in `src/chassis`: config, database access (`Db.withTenant` sets the tenant schema), migrations, ids (UUIDv7),
+problem+json (`Problem`, `ProblemFilter`), request validation, pagination cursors, tenant context, health.
+Tests run against a real PostgreSQL (`make deps-up` locally; a service container in CI).
 
 - Commands: `npm run build --workspace apps/control`, `npm test --workspace apps/control` (Node's built-in test runner on compiled output).
 - Controllers are thin: validate, call the service, map errors. Business logic lives in the service; SQL lives in a repository.

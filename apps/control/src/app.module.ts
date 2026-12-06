@@ -1,9 +1,6 @@
 import { Module } from '@nestjs/common';
-import { HealthController } from './chassis/health.controller';
+import { ChassisModule } from './chassis/chassis.module';
 import { MODULES } from './modules';
 
-@Module({
-  imports: [...MODULES],
-  controllers: [HealthController],
-})
+@Module({ imports: [ChassisModule, ...MODULES] })
 export class AppModule {}
