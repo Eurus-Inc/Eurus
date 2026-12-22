@@ -17,3 +17,5 @@ Tests run against a real PostgreSQL (`make deps-up` locally; a service container
 - Settings: `chassis/config.ts` is strict; local runs and tests set `EURUS_DEV_DEFAULTS=1`.
 - A module that owns tenant tables adds an isolation probe to `src/isolation.test.ts`, and its migrations must pass
   `chassis/migration-lint.ts` (no UPDATE/DELETE, column type changes, drops or indexes on existing tables).
+- Permissions: every protected route names an action with `@Permission('<area>.<verb>')`; add the action to
+  `chassis/permissions.ts` (scope and role group). A route with neither `@Public` nor `@Permission` is refused.

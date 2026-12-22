@@ -24,3 +24,5 @@ Per-module extracts are in [`../specs`](../specs).
 | [0007](decisions/0007-solo-review-and-protection.md) | Branch protection and automatic review for a solo owner |
 | [0009](decisions/0009-service-by-service-review-gate.md) | Build service by service, with a review gate after each |
 | [0010](decisions/0010-control-chassis-hardening.md) | Control chassis hardening after the reference-repo review |
+| [0011](decisions/0011-token-validation-hardening.md) | Token validation hardening after the reference-repo review |
+| [0012](decisions/0012-system-context-and-service-identities.md) | System context and service identities (design now, code at step 7) |

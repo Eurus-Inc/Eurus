@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import { FastifyReply } from 'fastify';
 import { CONFIG, Config } from '../../chassis/config';
-import { RolesAllowed, Tenant } from '../../chassis/auth';
+import { Tenant } from '../../chassis/auth';
+import { Permission } from '../../chassis/permissions';
 import { parsePage } from '../../chassis/pagination';
 import { QueryParams } from '../../chassis/query-params';
 import { invalid, Problem } from '../../chassis/problem';
@@ -9,10 +10,10 @@ import { TenantContext } from '../../chassis/tenant-context';
 import { parseObject, requireUuid } from '../../chassis/validate';
 import { DatasetService, SUPPORTED_MEDIA_TYPES } from './dataset.service';
 
-/** Who may change datasets and documents. Reading is open to every role of the tenant. */
-const WRITERS = ['Admin', 'OrgAdmin', 'DatasetAdmin'] as const;
-
+// Reading is open to every member of the tenant ('dataset.read', set on the whole controller); changing datasets and
+// documents needs 'dataset.write' (see chassis/permissions.ts for which roles have it).
 @Controller('api/v1/datasets')
+@Permission('dataset.read')
 export class DatasetController {
   constructor(
     @Inject(DatasetService) private readonly service: DatasetService,
@@ -20,7 +21,7 @@ export class DatasetController {
   ) {}
 
   @Post()
-  @RolesAllowed(...WRITERS)
+  @Permission('dataset.write')
   create(@Tenant() ctx: TenantContext, @Body() body: unknown) {
     const input = parseObject<{ name: string; description?: string }>(body, {
       name: { type: 'string', required: true, min: 1, max: 120 },
@@ -42,14 +43,14 @@ export class DatasetController {
 
   @Delete(':datasetId')
   @HttpCode(204)
-  @RolesAllowed(...WRITERS)
+  @Permission('dataset.write')
   async remove(@Tenant() ctx: TenantContext, @Param('datasetId') id: string) {
     await this.service.deleteDataset(ctx, requireUuid(id, 'datasetId'));
   }
 
   /** Single-step upload: the raw request body is the file and its Content-Type is the media type. */
   @Post(':datasetId/documents')
-  @RolesAllowed(...WRITERS)
+  @Permission('dataset.write')
   @QueryParams('name')
   async upload(
     @Tenant() ctx: TenantContext,
@@ -91,7 +92,7 @@ export class DatasetController {
 
   @Delete(':datasetId/documents/:documentId')
   @HttpCode(204)
-  @RolesAllowed(...WRITERS)
+  @Permission('dataset.write')
   async removeDocument(@Tenant() ctx: TenantContext, @Param('datasetId') id: string, @Param('documentId') docId: string) {
     await this.service.deleteDocument(ctx, requireUuid(id, 'datasetId'), requireUuid(docId, 'documentId'));
   }

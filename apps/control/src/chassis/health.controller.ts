@@ -8,7 +8,8 @@
 // the system, so they moved behind a platform token (LiteLLM does the same).
 
 import { Controller, Get, Inject, Logger } from '@nestjs/common';
-import { Public, RolesAllowed } from './auth';
+import { Public } from './auth';
+import { Permission } from './permissions';
 import { Db } from './db';
 import { Lifecycle } from './lifecycle';
 import { Migrator } from './migrate';
@@ -83,7 +84,7 @@ export class HealthController {
   }
 
   /** The same checks, plus what an operator needs to diagnose a problem. Platform administrators only. */
-  @RolesAllowed('PlatformAdmin')
+  @Permission('platform.readiness.read')
   @Get('ready/details')
   async details() {
     await this.check();

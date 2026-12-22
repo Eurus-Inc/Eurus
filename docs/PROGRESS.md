@@ -2,6 +2,19 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-22 (step 2 hardening, in review)
+
+Token validation hardened ([decision 0011](decisions/0011-token-validation-hardening.md)); system and service identity designed
+([decision 0012](decisions/0012-system-context-and-service-identities.md)). Fixed two defects:
+- a tenant token carrying PlatformAdmin could create organisations;
+- a sign-in provider outage gave every request 401, and a database error in the org check gave 500.
+
+The key list now survives provider outages (last good keys for up to 1 h, back-off, one refresh on rotation). We answer
+503 + Retry-After when we cannot check a token. Also added: a maximum token age and refusal of a future `iat`; refusal
+reasons in the log only; a central permission table with `@Permission` on every route (fail closed); reserved org keys.
+The fail-closed rule and the audience-per-token-kind rule are in the identity spec. 171 control tests pass, and the
+mutation check killed 14 of 14 mutants after two redundant code paths were removed.
+
 ## 2026-12-22 (step 1 hardening, in review)
 
 Control chassis hardened after the reference-repo review ([decision 0010](decisions/0010-control-chassis-hardening.md)).

@@ -58,6 +58,9 @@ export class ProblemFilter implements ExceptionFilter {
     if (!(exception instanceof HttpException) && !fromServer) this.log.error(exception);
 
     const code = exception instanceof Problem ? exception.code : (GENERIC_CODES[status] ?? UNEXPECTED_CODE);
+    const retryAfterSeconds = exception instanceof Problem ? exception.retryAfterSeconds : undefined;
+    // Retry-After tells clients and load balancers when to try again, so a short outage is not hammered.
+    if (retryAfterSeconds !== undefined) reply.header('retry-after', String(retryAfterSeconds));
     reply
       .status(status)
       .header('content-type', 'application/problem+json')
@@ -71,6 +74,7 @@ export class ProblemFilter implements ExceptionFilter {
           // Fastify's request id, set at the start of the request (bootstrap.ts). Always present for real requests.
           requestId: request.id,
           errors: exception instanceof Problem ? exception.errors : undefined,
+          retryAfterSeconds,
         }),
       );
   }
