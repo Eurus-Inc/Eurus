@@ -17,10 +17,15 @@ export class Problem extends HttpException {
     detail: string,
     /** For validation failures: one entry per bad field. */
     readonly errors?: { pointer?: string; code: string; message: string }[],
+    /** For "try later" answers (503, 429): sent as the Retry-After header and the `retryAfterSeconds` field. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(detail, status);
   }
 }
+
+/** 503 for a temporary problem on our side (a dependency is down). The client should retry, not sign in again. */
+export const unavailable = (detail: string, retryAfterSeconds = 5) => new Problem(503, 'EUR-API-0503', detail, undefined, retryAfterSeconds);
 
 /** 401: no token, or a token that cannot be trusted. The detail never says which check failed. */
 export const unauthenticated = (detail = 'Authentication required') => new Problem(401, 'EUR-API-0401', detail);
@@ -50,6 +55,7 @@ export function problemBody(p: {
   instance: string;
   requestId?: string;
   errors?: Problem['errors'];
+  retryAfterSeconds?: number;
 }): Record<string, unknown> {
   return {
     type: problemType(p.code),
@@ -61,5 +67,6 @@ export function problemBody(p: {
     // Lets a support engineer find this request in the logs; the same id is in the X-Request-Id response header.
     requestId: p.requestId,
     ...(p.errors ? { errors: p.errors } : {}),
+    ...(p.retryAfterSeconds !== undefined ? { retryable: true, retryAfterSeconds: p.retryAfterSeconds } : {}),
   };
 }

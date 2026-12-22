@@ -4,7 +4,7 @@
 // so tests can mint their own tokens. Requests are sent in memory (no network port).
 
 import 'reflect-metadata';
-import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
+import { exportJWK, exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { Test } from '@nestjs/testing';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -31,11 +31,17 @@ export interface Claims {
   iss?: string;
   expiresIn?: string;
   noExp?: boolean;
+  /** Issued-at time in seconds since 1970; defaults to now. */
+  iat?: number;
+  /** Expiry in seconds since 1970; overrides expiresIn. */
+  exp?: number;
 }
 
 export async function startApp() {
   const { publicKey, privateKey } = await generateKeyPair('ES256');
   const publicPem = await exportSPKI(publicKey);
+  /** The same public key as a JWK, for tests that serve a key list (JWKS) like a real sign-in provider. */
+  const publicJwk = { ...(await exportJWK(publicKey)), alg: 'ES256', use: 'sig' };
   // Uploaded files go to a throw-away folder, removed in close().
   const objectDir = mkdtempSync(join(tmpdir(), 'eurus-objects-'));
   Object.assign(process.env, {
@@ -70,8 +76,9 @@ export async function startApp() {
       .setSubject(c.sub ?? uuid7())
       .setIssuer(c.iss ?? ISSUER)
       .setAudience(c.aud ?? 'eurus-api')
-      .setIssuedAt();
-    if (!c.noExp) jwt.setExpirationTime(c.expiresIn ?? '5m');
+      .setIssuedAt(c.iat);
+    if (c.exp !== undefined) jwt.setExpirationTime(c.exp);
+    else if (!c.noExp) jwt.setExpirationTime(c.expiresIn ?? '5m');
     return jwt.sign(privateKey);
   }
 
@@ -126,5 +133,5 @@ export async function startApp() {
     rmSync(objectDir, { recursive: true, force: true });
   }
 
-  return { app, pool, publicPem, objectDir, outbox: app.get(Outbox), call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
+  return { app, pool, publicPem, publicJwk, objectDir, outbox: app.get(Outbox), call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
 }

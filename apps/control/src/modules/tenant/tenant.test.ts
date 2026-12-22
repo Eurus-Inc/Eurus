@@ -117,3 +117,13 @@ test('org keys are derived from names', () => {
   assert.equal(deriveOrgKey('Acme Corp, Inc.'), 'acmecorpinc');
   assert.equal(deriveOrgKey('x'.repeat(50)).length, 32);
 });
+
+test('reserved words cannot be org keys, whether given or derived from the name (D-2m)', async () => {
+  const token = await kit.platformToken();
+  const given = await kit.call('POST', '/api/v1/orgs', { token, body: { name: 'Sneaky', orgKey: 'platform' } });
+  assert.equal(given.status, 400);
+  assert.deepEqual(given.json.errors, [{ pointer: '/orgKey', code: 'reserved', message: 'This key is reserved; choose another' }]);
+  const derived = await kit.call('POST', '/api/v1/orgs', { token, body: { name: 'Admin' } });
+  assert.equal(derived.status, 400);
+  assert.equal(derived.json.errors[0].pointer, '/name');
+});

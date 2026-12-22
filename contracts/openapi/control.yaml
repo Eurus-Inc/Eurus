@@ -11,6 +11,8 @@ servers:
 # Every response carries an X-Request-Id header (also `requestId` in error bodies). A caller may send its own
 # X-Request-Id; it is kept only if it is 8-128 characters of letters, digits and . _ : -
 # A query parameter a route does not list below is refused with 400 (EUR-API-0400, error code `unknown_parameter`).
+# 401 means the token is at fault (same text for every case). 503 with a Retry-After header (and `retryable`,
+# `retryAfterSeconds` in the body) means we could not check it right now: retry, do not sign in again.
 security:
   - bearer: []
 paths:

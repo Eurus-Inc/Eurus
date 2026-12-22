@@ -165,3 +165,61 @@ test('a tenant that failed to migrate at start-up gets 503 until it is fixed', a
   }
   assert.equal((await kit.call('GET', URL, { token: await t.token() })).status, 200);
 });
+
+// ---- Step 2 upgrade (decision 0011) ----
+
+test('a tenant token that carries PlatformAdmin is refused everywhere, so it cannot create organisations (M2)', async () => {
+  const sneaky = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['OrgAdmin', 'PlatformAdmin'] });
+  isProblem(await kit.call('POST', '/api/v1/orgs', { token: sneaky, body: { name: 'Should not exist' } }), 401);
+  isProblem(await kit.call('GET', URL, { token: sneaky }), 401);
+  // A real platform token still works, also with other roles next to PlatformAdmin.
+  const platform = await kit.token({ tid: '_platform', roles: ['PlatformAdmin', 'Auditor'] });
+  const key = `p${Math.random().toString(36).slice(2, 10)}`;
+  kit.trackOrg(key);
+  assert.equal((await kit.call('POST', '/api/v1/orgs', { token: platform, body: { name: 'Real org', orgKey: key } })).status, 201);
+});
+
+test('a token issued too long ago is refused even if it has not expired yet (D-2g)', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const old = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['User'], iat: now - 2 * 3600, exp: now + 3600 });
+  isProblem(await kit.call('GET', URL, { token: old }), 401);
+  const fine = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['User'], iat: now - 30 * 60, exp: now + 3600 });
+  assert.equal((await kit.call('GET', URL, { token: fine })).status, 200);
+});
+
+test('a token issued in the future (beyond the 60 s clock tolerance) is refused', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const future = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['User'], iat: now + 600, exp: now + 1200 });
+  isProblem(await kit.call('GET', URL, { token: future }), 401);
+});
+
+test('a token meant for another Eurus service (another audience) is refused by this API (NEW-A)', async () => {
+  const internal = await kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['OrgAdmin'], aud: 'eurus-internal' });
+  isProblem(await kit.call('GET', URL, { token: internal }), 401);
+});
+
+test('every token fault gets the same client text; the reason is logged with the request id (S2)', async () => {
+  const cases: [string, Promise<string>][] = [
+    ['expired', kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['User'], expiresIn: '-10m' })],
+    ['bad_tenant_claims', kit.token({ tid: tenant.orgKey, oid: 'not-a-uuid', roles: ['User'] })],
+    ['platform_role_on_tenant_token', kit.token({ tid: tenant.orgKey, oid: tenant.orgId, roles: ['PlatformAdmin'] })],
+  ];
+  for (const [reason, tokenPromise] of cases) {
+    const token = await tokenPromise;
+    const lines: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((c: string | Uint8Array) => (lines.push(String(c)), true)) as typeof process.stdout.write;
+    let res;
+    try {
+      res = await kit.call('GET', URL, { token });
+    } finally {
+      process.stdout.write = original;
+    }
+    isProblem(res, 401);
+    assert.equal(res.json.detail, 'Token is not valid', reason);
+    const logged = lines.flatMap((l) => l.split('\n')).filter((l) => l.includes(`token refused: ${reason}`));
+    assert.equal(logged.length, 1, `reason ${reason} logged once`);
+    assert.equal(JSON.parse(logged[0]).requestId, res.headers['x-request-id']);
+    assert.ok(!logged[0].includes(token), 'the token itself is never logged');
+  }
+});

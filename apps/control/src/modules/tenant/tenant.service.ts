@@ -25,6 +25,16 @@ const toOrg = (r: OrgRow): Organization => ({
   createdAt: r.created_at.toISOString(),
 });
 
+/**
+ * Org keys that may not be used (decision D-2m). The key becomes part of schema, graph, storage and cache names
+ * (t_<key>, eurus:<key>:...) and appears in logs and URLs of tools, so words that look like system names would be
+ * confusing or dangerous there.
+ */
+export const RESERVED_ORG_KEYS: ReadonlySet<string> = new Set([
+  'platform', 'public', 'admin', 'administrator', 'system', 'root', 'api', 'internal', 'eurus', 'default',
+  'postgres', 'pgcatalog', 'information', 'null', 'undefined', 'test', 'tenant', 'tenants', 'support', 'security',
+]);
+
 /** Makes an org key from a name: lower-case letters and digits only, at most 32 characters. */
 export function deriveOrgKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 32);
@@ -52,6 +62,11 @@ export class TenantService {
           code: 'pattern',
           message: 'Cannot derive a valid orgKey; pass one explicitly',
         },
+      ]);
+    }
+    if (RESERVED_ORG_KEYS.has(orgKey)) {
+      throw invalid(`orgKey "${orgKey}" is reserved`, [
+        { pointer: requestedKey ? '/orgKey' : '/name', code: 'reserved', message: 'This key is reserved; choose another' },
       ]);
     }
     try {

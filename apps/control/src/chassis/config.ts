@@ -21,6 +21,11 @@ export interface Config {
   jwksUrl?: string;
   /** A single public key in PEM text, for local work and tests. Used only if there is no jwksUrl. */
   jwtPublicKeyPem?: string;
+  /**
+   * A token older than this (by its `iat`) is refused, whatever its `exp` says (decision D-2g). It bounds how long a
+   * stolen token works even if the provider issued it with a long lifetime. Step 12 lowers it to 15 minutes.
+   */
+  maxTokenAgeSeconds: number;
   /** Folder where the local-disk object store keeps uploaded files. */
   objectDir: string;
   /** How often (milliseconds) the outbox looks for new events. */
@@ -130,6 +135,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
     audience: env.EURUS_PLATFORM_AUDIENCE ?? 'eurus-api',
     jwksUrl: env.EURUS_PLATFORM_OIDC_JWKS_URL,
     jwtPublicKeyPem,
+    maxTokenAgeSeconds: int('EURUS_PLATFORM_MAX_TOKEN_AGE_SECONDS', 3600, 60, 86_400),
     objectDir: env.EURUS_PLATFORM_OBJECT_DIR ?? '.data/objects',
     outboxPollMs: int('EURUS_CONTROL_OUTBOX_POLL_MS', 1000, 50, 600_000),
     maxUploadBytes: int('EURUS_CONTROL_MAX_UPLOAD_BYTES', 20 * 1024 * 1024, 1, 1024 * 1024 * 1024),

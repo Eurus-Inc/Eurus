@@ -1,7 +1,8 @@
 // HTTP layer for organisations. Thin on purpose: check the input, call the service.
 
 import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
-import { RolesAllowed, Tenant } from '../../chassis/auth';
+import { Tenant } from '../../chassis/auth';
+import { Permission } from '../../chassis/permissions';
 import { TenantContext } from '../../chassis/tenant-context';
 import { parseObject } from '../../chassis/validate';
 import { TenantService } from './tenant.service';
@@ -12,7 +13,7 @@ export class TenantController {
 
   /** Only a platform administrator can create organisations. */
   @Post()
-  @RolesAllowed('PlatformAdmin')
+  @Permission('org.create')
   create(@Body() body: unknown) {
     const input = parseObject<{ name: string; orgKey?: string }>(body, {
       name: { type: 'string', required: true, min: 2, max: 120 },
@@ -23,6 +24,7 @@ export class TenantController {
 
   /** Any signed-in tenant user. The organisation is the token's own; there is no way to ask for another. */
   @Get('current')
+  @Permission('org.read')
   current(@Tenant() ctx: TenantContext) {
     return this.service.current(ctx);
   }
