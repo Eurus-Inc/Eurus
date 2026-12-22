@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.dataset.document.deleted.v1.json",
+  "title": "eurus.dataset.document.deleted.v1 data",
+  "description": "A document was deleted. Published by dataset, consumed by ingestion and retrieval to drop its chunks. Thin: no content.",
+  "type": "object",
+  "required": ["datasetId", "documentId"],
+  "additionalProperties": false,
+  "properties": {
+    "datasetId": { "type": "string", "format": "uuid" },
+    "documentId": { "type": "string", "format": "uuid" }
+  }
+}

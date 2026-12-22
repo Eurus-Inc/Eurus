@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PY_SUBMODULES, checkPy, checkTs } from './check-boundaries.mjs';
+import { PY_SUBMODULES, applyBaseline, checkPy, checkTs } from './check-boundaries.mjs';
 
 const TS = 'apps/control/src/modules/tenant/tenant.service.ts';
 const PY = 'apps/ai/eurus_ai/modules/retrieval/service.py';
@@ -42,4 +42,20 @@ test('py: provider SDKs are allowed only in the gateway module', () => {
   assert.equal(checkPy(PY, 'from openai import AsyncOpenAI\n').length, 1);
   assert.equal(checkPy(PY, 'from google import genai\n').length, 1);
   assert.deepEqual(checkPy('apps/ai/eurus_ai/modules/gateway/adapters.py', 'import anthropic\nfrom openai import AsyncOpenAI\n'), []);
+});
+
+test('control: only chassis/db.ts may import pg or touch the pool', () => {
+  const svc = 'apps/control/src/modules/dataset/dataset.service.ts';
+  assert.equal(checkTs(svc, `import { Pool } from 'pg';`).length, 1);
+  assert.equal(checkTs(svc, `await this.db.pool.query('SELECT 1');`).length, 1);
+  assert.deepEqual(checkTs('apps/control/src/chassis/db.ts', `import { Pool } from 'pg';\nthis.pool.query('x');`), []);
+  assert.deepEqual(checkTs('apps/control/src/chassis/db.test.ts', `import { Pool } from 'pg';\ndb.pool;`), [], 'tests are exempt');
+  assert.deepEqual(checkTs('apps/control/src/testkit.ts', `import { Pool } from 'pg';`), [], 'the testkit is exempt');
+  assert.deepEqual(checkTs(svc, `await this.db.platformQuery('SELECT 1');`), []);
+});
+
+test('ratchet: a baseline hides only the listed violations, and a fixed one must be removed from it', () => {
+  assert.deepEqual(applyBaseline(['a', 'b'], ['a']), ['b']);
+  assert.deepEqual(applyBaseline([], []), []);
+  assert.deepEqual(applyBaseline(['a'], ['a', 'gone']), ['fixed, remove it from tools/boundaries-baseline.json: gone']);
 });

@@ -34,6 +34,14 @@ services:
     environment:
       <<: *app-env
       EURUS_CONTROL_PORT: "8080"
+      # Required: the control plane refuses to start without them (chassis/config.ts, decision D-1o).
+      EURUS_CONTROL_CURSOR_SECRET: ${EURUS_CONTROL_CURSOR_SECRET:?at least 32 random characters, set in /opt/eurus/.env}
+      EURUS_PLATFORM_OIDC_ISSUER: ${EURUS_PLATFORM_OIDC_ISSUER:?set in /opt/eurus/.env}
+      EURUS_PLATFORM_OIDC_JWKS_URL: ${EURUS_PLATFORM_OIDC_JWKS_URL:?set in /opt/eurus/.env}
+      # The web container (Caddy) is the only proxy in front of control; give its address or subnet (decision D-1p).
+      EURUS_CONTROL_TRUSTED_PROXIES: ${EURUS_CONTROL_TRUSTED_PROXIES:-}
+    # Docker sends SIGTERM, waits this long, then kills. It must be longer than the app's own 25 s shutdown grace.
+    stop_grace_period: 30s
     depends_on:
       postgres: { condition: service_healthy }
 

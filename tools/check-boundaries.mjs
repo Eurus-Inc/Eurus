@@ -1,8 +1,15 @@
 #!/usr/bin/env node
-// Enforces the two structural rules that keep modules separable:
+// Enforces the structural rules that keep modules separable and the database safe:
 //   1. A module is imported only through its public entry point
 //      (modules/<name>/index.ts or modules/<name>/__init__.py).
 //   2. Model-provider SDKs are imported only inside apps/ai/eurus_ai/modules/gateway.
+//   3. In apps/control, only chassis/db.ts may use the connection pool (`.pool`) or import the `pg` driver
+//      (decision D-1e). Everything else goes through Db.withTenant / transaction / platformQuery, so tenant data is
+//      reached only through a transaction pinned to the tenant's schema. Tests and the testkit are exempt.
+//
+// It is a RATCHET (decision D-1q, the "shrink-only baseline" idea from Onyx): violations that already existed when a
+// rule was introduced may be listed in tools/boundaries-baseline.json. A violation NOT in that list fails the check,
+// and so does a listed one that no longer occurs (remove it, so the list can only get shorter). Today the list is empty.
 // Usage: node tools/check-boundaries.mjs   (exit code 1 when a rule is broken)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
@@ -19,11 +26,33 @@ function moduleOf(path, modulesRoot) {
   return name ? { name, rest: rest.join('/') } : null;
 }
 
+/** Control-plane source that runs in production (not tests, not the test helpers). */
+function isControlRuntimeFile(file) {
+  return file.startsWith('apps/control/src/') && !/\.test\.ts$/.test(file) && !/testkit\.ts$/.test(file);
+}
+
+/**
+ * Applies the ratchet: returns the problems to report. New violations are reported as they are; baseline entries that
+ * no longer occur are reported too, so the baseline is shrunk as soon as something is fixed.
+ */
+export function applyBaseline(problems, baseline) {
+  const known = new Set(baseline);
+  const found = new Set(problems);
+  return [
+    ...problems.filter((p) => !known.has(p)),
+    ...baseline.filter((b) => !found.has(b)).map((b) => `fixed, remove it from tools/boundaries-baseline.json: ${b}`),
+  ];
+}
+
 export function checkTs(file, source) {
   const problems = [];
   const modulesRoot = 'apps/control/src/modules/';
   const own = moduleOf(file, modulesRoot)?.name;
   const specifiers = [...source.matchAll(/(?:\bfrom|\bimport|\brequire\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  if (isControlRuntimeFile(file) && file !== 'apps/control/src/chassis/db.ts') {
+    if (specifiers.includes('pg')) problems.push(`${file}: imports the "pg" driver; only chassis/db.ts may (use Db instead)`);
+    if (/\.pool\b/.test(source)) problems.push(`${file}: uses the database pool directly; use Db.withTenant, Db.transaction or Db.platformQuery`);
+  }
   for (const spec of specifiers) {
     if (TS_PROVIDER_SDKS.some((re) => re.test(spec))) {
       problems.push(`${file}: imports provider SDK "${spec}"; model calls go through the gateway module in apps/ai`);
@@ -139,7 +168,8 @@ export function scan(repoRoot) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const problems = scan(repoRoot);
+  const baseline = JSON.parse(readFileSync(join(repoRoot, 'tools/boundaries-baseline.json'), 'utf8'));
+  const problems = applyBaseline(scan(repoRoot), baseline);
   for (const p of problems) console.error(p);
   if (problems.length) {
     console.error(`\n${problems.length} boundary violation(s)`);

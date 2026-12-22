@@ -8,13 +8,26 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run still going for the older one (saves minutes and queue time).
+# Runs for main (called by the release workflow) are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:eurus@localhost:5432/eurus
+  # The control plane refuses development defaults unless told it is a development or test run (chassis/config.ts).
+  EURUS_DEV_DEFAULTS: '1'
 
+# Actions are pinned to a full commit SHA, not a tag: a tag can be moved to different code, a commit cannot.
+# The comment after each SHA says which release it is, for when it needs updating.
 jobs:
   node:
     runs-on: ubuntu-latest
-    # The control tests run against a real PostgreSQL, not a mock.
+    # A hung test or service must not hold a runner for GitHub's 6-hour default.
+    timeout-minutes: 20
+    # The control tests run against a real PostgreSQL, not a mock. The database starts empty on every run, so the
+    # tests also prove migrations from scratch, twice in a row and for several tenants at once (chassis/migrate.test.ts).
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -23,24 +36,26 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U eurus -d eurus" --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Boundary rules as a ratchet: new violations fail, and fixed ones must be removed from the baseline.
       - run: npm run check:boundaries
       - run: npm run build
       - run: npm test
 
   python:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/ai
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run pytest -q

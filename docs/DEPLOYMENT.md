@@ -72,6 +72,10 @@ Environment protection rules on a private repository need a paid GitHub plan.
    POSTGRES_PASSWORD=<generated>
    NEO4J_PASSWORD=<generated>
    MINIO_PASSWORD=<generated>
+   EURUS_CONTROL_CURSOR_SECRET=<generated, at least 32 characters>
+   EURUS_PLATFORM_OIDC_ISSUER=<the sign-in provider's issuer URL>
+   EURUS_PLATFORM_OIDC_JWKS_URL=<the sign-in provider's public-key (JWKS) URL>
+   EURUS_CONTROL_TRUSTED_PROXIES=<address or subnet of the web (Caddy) container>
    EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY=
    EURUS_MODEL_GATEWAY_OPENAI_API_KEY=
    EURUS_MODEL_GATEWAY_GEMINI_API_KEY=
@@ -81,6 +85,8 @@ Environment protection rules on a private repository need a paid GitHub plan.
 4. Open ports 80 and 443 to users, and port 22 to GitHub Actions runners only as far as your network allows.
 
 Application secrets stay in `/opt/eurus/.env` on the server. They are never stored in the repository.
+The control plane checks its settings at start-up and refuses to run if any is missing, weak or a development value;
+the error lists every problem at once (`apps/control/src/chassis/config.ts`).
 
 ## Not yet in place
 

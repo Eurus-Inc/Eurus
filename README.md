@@ -50,7 +50,7 @@ make ai          # AI plane on http://localhost:8090
 make web         # web app on http://localhost:5173
 ```
 
-`GET /healthz/ready` on either back end lists its modules and their status.
+`GET /healthz/ready` on the AI back end lists its modules and their status. On the control plane the public `/healthz/ready` answers only `{status}`; the module list is at `/healthz/ready/details` (PlatformAdmin token).
 
 ## Environments and pipelines
 

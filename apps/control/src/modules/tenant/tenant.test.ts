@@ -1,7 +1,7 @@
 // The tenant module through the real app and the real database.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { registerTenantMigrations } from '../../chassis/migrate';
+import { replaceTenantMigrationsForTests } from '../../chassis/migrate';
 import { startApp } from '../../testkit';
 import { deriveOrgKey } from './tenant.service';
 
@@ -15,9 +15,10 @@ test('a PlatformAdmin creates an organization and its schema', async () => {
   const t = await kit.createTenant();
   const { rows } = await kit.pool.query('SELECT schema_name FROM information_schema.schemata WHERE schema_name = $1', [`t_${t.orgKey}`]);
   assert.equal(rows.length, 1);
-  // Step 2 has no module with tenant tables yet, so only the migration bookkeeping table exists.
+  // Provisioning runs every module's migrations: the bookkeeping table plus the tables each module owns.
+  // (Only the modules built so far have tables. This list grows with each step.)
   const tables = await kit.pool.query('SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY 1', [`t_${t.orgKey}`]);
-  assert.deepEqual(tables.rows.map((r: { table_name: string }) => r.table_name), ['_migrations']);
+  assert.deepEqual(tables.rows.map((r: { table_name: string }) => r.table_name), ['_migrations', 'datasets', 'documents']);
 });
 
 test('the response has the contract shape and a UUIDv7 id', async () => {
@@ -85,7 +86,7 @@ test('malformed JSON is a problem+json 400', async () => {
 
 test('a failed provisioning leaves no org row and no schema', async () => {
   // A module whose tenant migration is broken makes the last provisioning step fail.
-  registerTenantMigrations('broken', [{ version: 1, sql: 'THIS IS NOT SQL' }]);
+  replaceTenantMigrationsForTests('broken', [{ version: 1, sql: 'THIS IS NOT SQL' }]);
   const key = `t${Math.random().toString(36).slice(2, 10)}`;
   kit.trackOrg(key);
   try {
@@ -93,7 +94,7 @@ test('a failed provisioning leaves no org row and no schema', async () => {
     assert.equal(res.status, 500);
     assert.equal(res.json.code, 'EUR-API-0500');
   } finally {
-    registerTenantMigrations('broken', []);
+    replaceTenantMigrationsForTests('broken', []);
   }
   const row = await kit.pool.query('SELECT 1 FROM platform.orgs WHERE org_key = $1', [key]);
   const schema = await kit.pool.query('SELECT 1 FROM information_schema.schemata WHERE schema_name = $1', [`t_${key}`]);

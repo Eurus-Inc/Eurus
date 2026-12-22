@@ -13,7 +13,7 @@ function render(exception: unknown) {
     send(b: Record<string, unknown>) { out.body = b; return reply; },
   };
   const host = {
-    switchToHttp: () => ({ getResponse: () => reply, getRequest: () => ({ url: '/api/v1/x', headers: { 'x-request-id': 'r-1' } }) }),
+    switchToHttp: () => ({ getResponse: () => reply, getRequest: () => ({ url: '/api/v1/x', id: 'r-1', headers: {} }) }),
   };
   new ProblemFilter().catch(exception, host as never);
   return out;
@@ -27,6 +27,7 @@ test('a Problem keeps its own code, detail and field errors', () => {
   assert.equal(r.body?.detail, 'bad');
   assert.equal(r.body?.instance, '/api/v1/x');
   assert.equal(r.body?.requestId, 'r-1');
+  assert.equal(r.body?.type, 'urn:eurus:error:EUR-API-0400');
   assert.deepEqual(r.body?.errors, [{ pointer: '/a', code: 'required', message: 'Required' }]);
 });
 
@@ -53,6 +54,21 @@ test('an unexpected error is a 500 and does not leak its message', () => {
     assert.equal(r.body?.code, 'EUR-API-0500');
     assert.equal(r.body?.detail, 'Unexpected error');
     assert.ok(!JSON.stringify(r.body).includes('hunter2'));
+  } finally {
+    console.error = original;
+  }
+});
+
+test('a client error raised by the web server keeps its status; a look-alike without the FST_ code does not', () => {
+  const tooBig = Object.assign(new Error('Request body is too large'), { code: 'FST_ERR_CTP_BODY_TOO_LARGE', statusCode: 413 });
+  const r = render(tooBig);
+  assert.equal(r.status, 413);
+  assert.equal(r.body?.code, 'EUR-API-0413');
+  const original = console.error;
+  console.error = () => undefined;
+  try {
+    const lookAlike = Object.assign(new Error('secret'), { statusCode: 413 });
+    assert.equal(render(lookAlike).status, 500, 'only Fastify-coded errors are trusted');
   } finally {
     console.error = original;
   }

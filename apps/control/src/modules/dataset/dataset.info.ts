@@ -5,5 +5,5 @@ export const datasetInfo: ModuleInfo = {
   mbdService: 'eurus-dataset-service',
   prefixes: ["/api/v1/datasets"],
   spec: 'MBD §6.3',
-  status: 'skeleton',
+  status: 'in_progress',
 };

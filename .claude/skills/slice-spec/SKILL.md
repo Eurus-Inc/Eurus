@@ -8,6 +8,7 @@ description: Cut the part of the Master Build Document (MBD) that one module nee
 The MBD is about 4 MB, so never read it whole. It is kept outside this repository, by default at
 `/Users/krishnan/Eurus/MBD/EURUS-Master-Build-Document.md`. Ask for the path if the file is not there.
 
+0. Read the step's reference note, `/Users/krishnan/Eurus/notes/steps/Step NN Resources.md`. Its section 2 ("what the step must do") and the suggested pilot cut help decide scope; list its open decisions under "Open questions".
 1. Open `specs/<module>.md` and read the section numbers on its "Source" line.
 2. Find them: `grep -nE '^#{1,3} ' <MBD file>` gives the heading line numbers. Read only those ranges with an offset and limit.
 3. Fill every heading of the template, in the order given:

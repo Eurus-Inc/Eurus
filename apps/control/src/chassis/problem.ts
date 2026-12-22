@@ -33,3 +33,33 @@ export const notFound = (code: string, what: string) => new Problem(404, code, `
 
 /** 400 for a request that is malformed or fails validation. */
 export const invalid = (detail: string, errors?: Problem['errors']) => new Problem(400, 'EUR-API-0400', detail, errors);
+
+/**
+ * The problem `type` for a code (decision D-1c). RFC 9457 says `type` should identify the kind of problem. A URN
+ * such as "urn:eurus:error:EUR-API-0404" does that without promising a documentation web page at a URL, and gives
+ * clients one stable value to switch on. (LiteLLM uses the same idea: "urn:litellm:error:...".)
+ */
+export const problemType = (code: string) => `urn:eurus:error:${code}`;
+
+/** Builds the JSON body of an error response. Used by ProblemFilter and by the few hooks that answer before Nest runs. */
+export function problemBody(p: {
+  status: number;
+  title: string;
+  code: string;
+  detail: string;
+  instance: string;
+  requestId?: string;
+  errors?: Problem['errors'];
+}): Record<string, unknown> {
+  return {
+    type: problemType(p.code),
+    title: p.title,
+    status: p.status,
+    detail: p.detail,
+    instance: p.instance,
+    code: p.code,
+    // Lets a support engineer find this request in the logs; the same id is in the X-Request-Id response header.
+    requestId: p.requestId,
+    ...(p.errors ? { errors: p.errors } : {}),
+  };
+}
