@@ -6,7 +6,7 @@
 //   lost its worker: a crash, a parked event, a lost message. It is announced again as a NEW attempt (so a late answer
 //   from the old attempt is ignored, see the consumer in dataset.service.ts), or marked `failed` with EUR-DS-4081 once
 //   it has used all its attempts (default 3). Every row is changed with a compare-and-set on its status and age, so a
-//   document that moved on meanwhile is never touched. Onyx never times out hung work; this is the lesson.
+//   document that moved on meanwhile is never touched. Without this, hung work would never time out.
 //
 //   Orphan files, every 24 hours. A file with no document row pointing at it (a failed upload whose clean-up could
 //   not confirm, or a delete whose file removal failed) is removed once it is older than an hour. The hour protects an

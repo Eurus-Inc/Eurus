@@ -47,7 +47,7 @@ const RANK: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 4
 /**
  * The app's logger. It writes one JSON object per line, which log tools can search by field.
  *
- * The fields are a FIXED list (an allow-list, an idea from DocsGPT's log context): time, level, scope, msg, plus
+ * The fields are a FIXED list (an allow-list): time, level, scope, msg, plus
  * requestId, userId and orgKey from the request context, plus `fields` the caller passes from ALLOWED_FIELDS only.
  * An unknown field is dropped. This stops a typo or a careless `{ ...req.body }` from putting secrets or personal
  * data into the logs.

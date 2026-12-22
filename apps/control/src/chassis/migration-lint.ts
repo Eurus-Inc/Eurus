@@ -2,8 +2,7 @@
 //
 // Our migrations run at start-up, inside one transaction per tenant, while the previous release may still be serving.
 // A script that rewrites rows, rewrites a whole table or takes a long write lock therefore becomes DOWNTIME for every
-// tenant, and a destructive one breaks the release that is still running. LiteLLM fails CI on row-rewriting
-// migrations for exactly this reason. The rules:
+// tenant, and a destructive one breaks the release that is still running. So the lint fails such migrations. The rules:
 //   - no UPDATE or DELETE (backfill data in a separate, resumable job instead);
 //   - no ALTER COLUMN ... TYPE (rewrites the whole table under a lock);
 //   - no DROP TABLE or DROP COLUMN (destructive; the old release may still use it);

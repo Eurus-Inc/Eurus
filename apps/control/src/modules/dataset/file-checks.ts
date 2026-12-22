@@ -3,7 +3,6 @@
 // The Content-Type header is only what the client CLAIMS. A file that says "application/pdf" but is really something
 // else would reach the parsers in step 7, which are the most exposed code we will run. So the first bytes are checked
 // against the claimed type, and the file name (which we show in the UI and log) is cleaned.
-// Ideas from RAGFlow (`utility/upload.go`, checks the PDF signature) and DocsGPT (`safe_filename`); our own code.
 
 /** The extensions a name may carry for each supported type. A name without an extension is allowed. */
 export const EXTENSIONS: Readonly<Record<string, readonly string[]>> = {

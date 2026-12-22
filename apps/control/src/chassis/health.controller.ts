@@ -6,7 +6,7 @@
 //                               outbox backlog
 //
 // The public readiness answer is deliberately bare: the module list, versions and pool numbers help an attacker map
-// the system, so they moved behind a platform token (LiteLLM does the same).
+// the system, so they moved behind a platform token.
 
 import { Controller, Get, Inject, Logger } from '@nestjs/common';
 import { Public } from './auth';
@@ -23,7 +23,7 @@ export const SATURATION_WINDOW_MS = 10_000;
 
 /**
  * Tracks whether the connection pool has been saturated (callers waiting for a free connection) for a sustained
- * period (review item S6, Onyx's readiness idea). A short burst of waiting is normal; ten seconds of it means this
+ * period (review item S6). A short burst of waiting is normal; ten seconds of it means this
  * instance cannot keep up, and the load balancer should send traffic elsewhere until it recovers.
  */
 export class SaturationWatch {

@@ -40,9 +40,6 @@ Background jobs (retention, both sweepers) run on one replica at a time through 
 (`Db.withSessionLock`). A broken tenant is logged and skipped, never stopping a job for the others. Jobs act as a
 system identity (`tenantContextForJob`, decision 0012).
 
-The outbox delivery design and its SQL are adapted from LiteLLM's spend-log delivery table. This is credited in
-`THIRD_PARTY_NOTICES.md` and in the header of `apps/control/src/chassis/outbox.ts`. The rest is our own code.
-
 ## Consequences
 - **Results are matched to attempts.** A late or duplicate result cannot overwrite a newer attempt, and a retried document is a new identity for ingestion.
 - **One bad event no longer costs anything.** Permanent errors park at once; transient ones back off instead of retrying every poll.
