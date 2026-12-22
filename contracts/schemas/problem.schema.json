@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["type", "title", "status", "code"],
   "properties": {
-    "type": { "type": "string" },
+    "type": { "type": "string", "description": "urn:eurus:error:<code> in the control plane (decision D-1c)" },
     "title": { "type": "string" },
     "status": { "type": "integer" },
     "detail": { "type": "string" },

@@ -23,3 +23,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0006](decisions/0006-language-and-latency-policy.md) | Language policy and how latency is managed |
 | [0007](decisions/0007-solo-review-and-protection.md) | Branch protection and automatic review for a solo owner |
 | [0009](decisions/0009-service-by-service-review-gate.md) | Build service by service, with a review gate after each |
+| [0010](decisions/0010-control-chassis-hardening.md) | Control chassis hardening after the reference-repo review |

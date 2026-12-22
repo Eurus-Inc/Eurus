@@ -11,6 +11,8 @@ import { createPublicKey, KeyObject } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify, JWTVerifyGetKey } from 'jose';
 import { CONFIG, Config } from './config';
 import { Db } from './db';
+import { Migrator } from './migrate';
+import { currentRequest } from './request-context';
 import { isUuid } from './ids';
 import { forbidden, Problem, unauthenticated } from './problem';
 import { isValidOrgKey, ROLES, Role, TenantContext } from './tenant-context';
@@ -60,6 +62,7 @@ export class AuthGuard implements CanActivate {
     @Inject(CONFIG) private readonly config: Config,
     @Inject(Db) private readonly db: Db,
     @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(Migrator) private readonly migrator: Migrator,
   ) {
     if (config.jwksUrl) this.keys = createRemoteJWKSet(new URL(config.jwksUrl));
     else if (config.jwtPublicKeyPem) this.keys = createPublicKey(config.jwtPublicKeyPem);
@@ -102,6 +105,12 @@ export class AuthGuard implements CanActivate {
 
     const auth = await this.toAuth(payload);
     req.auth = auth;
+    // For log lines only (request-context.ts): who is calling and for which tenant. Never read back for access checks.
+    const logCtx = currentRequest();
+    if (logCtx) {
+      logCtx.userId = auth.userId;
+      logCtx.orgKey = auth.tenant?.orgKey ?? '_platform';
+    }
 
     const needed = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
     if (needed?.length && !needed.some((r) => auth.roles.includes(r))) throw forbidden('Your role does not allow this');
@@ -128,6 +137,9 @@ export class AuthGuard implements CanActivate {
     }
     if (!isValidOrgKey(tid) || !isUuid(oid)) throw unauthenticated('Token tenant claims are not valid');
     await this.assertActiveOrg(tid, oid);
+    // A tenant whose schema failed to migrate at start-up must not be served on a half-migrated schema (D-1l).
+    // 503 says "our side, try later", and the reason is in the platform-only readiness details.
+    if (this.migrator.isUnavailable(tid)) throw new Problem(503, 'EUR-API-0503', 'This organization is temporarily unavailable');
     return { userId: sub, roles, tenant: { orgKey: tid, orgId: oid, userId: sub, roles }, channel };
   }
 
@@ -138,7 +150,7 @@ export class AuthGuard implements CanActivate {
   private async assertActiveOrg(orgKey: string, orgId: string): Promise<void> {
     const cacheKey = `${orgKey}:${orgId}`;
     if ((this.orgCache.get(cacheKey) ?? 0) > Date.now()) return;
-    const { rowCount } = await this.db.pool.query(
+    const { rowCount } = await this.db.platformQuery(
       "SELECT 1 FROM platform.orgs WHERE org_key = $1 AND org_id = $2 AND status = 'active'",
       [orgKey, orgId],
     );

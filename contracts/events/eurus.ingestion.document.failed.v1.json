@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.ingestion.document.failed.v1.json",
+  "title": "eurus.ingestion.document.failed.v1 data",
+  "description": "A document could not be indexed. Published by ingestion, consumed by dataset.",
+  "type": "object",
+  "required": ["datasetId", "documentId", "errorCode", "step"],
+  "additionalProperties": false,
+  "properties": {
+    "datasetId": { "type": "string", "format": "uuid" },
+    "documentId": { "type": "string", "format": "uuid" },
+    "errorCode": { "type": "string", "pattern": "^EUR-[A-Z]+-[0-9]{4}$" },
+    "step": { "type": "string", "enum": ["fetch", "parse", "chunk", "embed", "write"] }
+  }
+}

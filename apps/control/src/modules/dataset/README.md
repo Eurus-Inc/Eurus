@@ -8,7 +8,7 @@ Datasets, sources, document metadata and status, members, versioned settings, up
 | Specification | MBD §6.3 |
 | Spec slice | [`specs/dataset.md`](../../../../../specs/dataset.md) |
 | Steps | 3 (see docs/BUILD-PLAN.md, section 5) |
-| Status | Skeleton only: no endpoints or tables yet |
+| Status | Step 3: datasets, document upload with de-duplication, status updates from ingestion events, delete. Deferred items are listed in the spec slice |
 
 ## API prefixes owned
 

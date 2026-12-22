@@ -6,7 +6,11 @@ info:
 servers:
   - url: http://localhost:8080
 # Every route needs a bearer token unless it says `security: []`. The tenant is read only from the token's
-# `eurus.tid` claim; no header, query or body value can choose it. Every error is application/problem+json.
+# `eurus.tid` claim; no header, query or body value can choose it. Every error is application/problem+json, with
+# `type` = "urn:eurus:error:<code>".
+# Every response carries an X-Request-Id header (also `requestId` in error bodies). A caller may send its own
+# X-Request-Id; it is kept only if it is 8-128 characters of letters, digits and . _ : -
+# A query parameter a route does not list below is refused with 400 (EUR-API-0400, error code `unknown_parameter`).
 security:
   - bearer: []
 paths:
@@ -19,11 +23,38 @@ paths:
           description: The process answers
   /healthz/ready:
     get:
-      summary: Readiness and module list
+      summary: Readiness (public, answers only the status)
+      description: >-
+        503 while the database does not answer, while the app is shutting down, or after callers have waited for a
+        database connection for 10 s. The details are in /healthz/ready/details.
       security: []
       responses:
         '200':
           description: The app is ready
+          content:
+            application/json:
+              schema: { type: object, required: [status], additionalProperties: false, properties: { status: { type: string, enum: [ok] } } }
+        '503': { $ref: '#/components/responses/Problem' }
+  /healthz/ready/details:
+    get:
+      summary: Readiness with modules, pool usage and tenants that failed to migrate (PlatformAdmin only)
+      responses:
+        '200':
+          description: The app is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, app, modules, pool, tenantsUnavailable]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  app: { type: string }
+                  modules: { type: array, items: { type: object } }
+                  pool: { type: object, properties: { total: { type: integer }, idle: { type: integer }, waiting: { type: integer } } }
+                  tenantsUnavailable: { type: object, additionalProperties: { type: string }, description: Org key to the reason its migration failed }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/orgs:
     post:
       summary: Create an organization and its tenant schema (PlatformAdmin only)
@@ -63,7 +94,95 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/datasets:
+    post:
+      summary: Create a dataset (Admin, OrgAdmin, DatasetAdmin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DatasetCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Dataset' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    get:
+      summary: List datasets (any tenant role), newest first
+      parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DatasetPage' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/datasets/{datasetId}:
+    get:
+      summary: Read a dataset with document counts by status
+      parameters: [ { $ref: '#/components/parameters/datasetId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Dataset' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: Delete an empty dataset (Admin, OrgAdmin, DatasetAdmin)
+      parameters: [ { $ref: '#/components/parameters/datasetId' } ]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: The dataset still has documents, content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
+  /api/v1/datasets/{datasetId}/documents:
+    post:
+      summary: Upload a document (single step; raw body, Content-Type is the media type)
+      description: Stores the file, records the document and queues indexing in one transaction. The same bytes in the same dataset return the existing document (200); a document that failed indexing is retried (202).
+      parameters:
+        - { $ref: '#/components/parameters/datasetId' }
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 255 } }
+      requestBody:
+        required: true
+        content:
+          text/plain: { schema: { type: string, format: binary } }
+          text/markdown: { schema: { type: string, format: binary } }
+          application/pdf: { schema: { type: string, format: binary } }
+      responses:
+        '202': { description: 'Accepted; indexing started', content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '200': { description: Same content already in the dataset, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+    get:
+      summary: List documents of a dataset (any tenant role), newest first
+      parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/datasets/{datasetId}/documents/{documentId}:
+    get:
+      summary: Read a document
+      parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/documentId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: Delete a document and its stored file (Admin, OrgAdmin, DatasetAdmin)
+      parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/documentId' } ]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
+  parameters:
+    limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+    datasetId: { name: datasetId, in: path, required: true, schema: { type: string, format: uuid } }
+    documentId: { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
   securitySchemes:
     bearer:
       type: http
@@ -98,3 +217,42 @@ components:
         name: { type: string }
         status: { type: string, enum: [active] }
         createdAt: { type: string, format: date-time }
+    DatasetCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+    Dataset:
+      type: object
+      required: [datasetId, name, status, createdAt, updatedAt]
+      properties:
+        datasetId: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        status: { type: string }
+        counts: { type: object, additionalProperties: { type: integer }, description: Documents by status (only on the single-dataset read) }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Document:
+      type: object
+      required: [documentId, datasetId, title, mediaType, sizeBytes, status, chunkCount, errorCode, createdAt, updatedAt]
+      properties:
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        title: { type: string }
+        mediaType: { type: string }
+        sizeBytes: { type: integer }
+        status: { type: string, enum: [indexing, indexed, partially_indexed, failed] }
+        chunkCount: { type: integer }
+        errorCode: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PageInfo:
+      type: object
+      properties:
+        nextCursor: { type: [string, 'null'] }
+        limit: { type: integer }
+    DatasetPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Dataset' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    DocumentPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Document' } }, page: { $ref: '#/components/schemas/PageInfo' } } }

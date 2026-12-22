@@ -1,50 +1,77 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
-import { STATUS_CODES } from 'node:http';
-import { Problem } from './problem';
+// Turns every error thrown while handling a request into the standard RFC 9457 "problem+json" response.
 
-/** Code used when a plain HTTP error (not one of our Problems) comes through, chosen by its status. */
-const GENERIC_CODES: Record<number, string> = {
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { STATUS_CODES } from 'node:http';
+import { Problem, problemBody } from './problem';
+
+/**
+ * Code used when a plain HTTP error (not one of our Problems) comes through, chosen by its status.
+ * Every value here must exist in contracts/errors.json; errors-registry.test.ts checks that.
+ */
+export const GENERIC_CODES: Readonly<Record<number, string>> = {
   400: 'EUR-API-0400',
   401: 'EUR-API-0401',
   403: 'EUR-API-0403',
   404: 'EUR-API-0404',
   409: 'EUR-API-0409',
   412: 'EUR-API-0412',
+  413: 'EUR-API-0413',
+  415: 'EUR-API-0415',
   422: 'EUR-API-0422',
   429: 'EUR-API-0429',
   503: 'EUR-API-0503',
   504: 'EUR-API-0504',
 };
 
+/** The code for anything we did not expect. */
+export const UNEXPECTED_CODE = 'EUR-API-0500';
+
+/**
+ * Errors raised by the web server itself (Fastify), for example a request body over the size limit. They carry a
+ * 4xx status and a code starting with FST_, and their messages are generic, so they are safe to show to the client.
+ */
+function serverClientError(e: unknown): { status: number; message: string } | undefined {
+  const x = e as { statusCode?: unknown; code?: unknown; message?: unknown };
+  if (typeof x?.code === 'string' && x.code.startsWith('FST_') && typeof x.statusCode === 'number' && x.statusCode >= 400 && x.statusCode < 500) {
+    return { status: x.statusCode, message: String(x.message) };
+  }
+  return undefined;
+}
+
 /** Catches every error in the app and answers in the standard RFC 9457 "problem+json" format. */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
+  private readonly log = new Logger('ProblemFilter');
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const reply = http.getResponse();
     const request = http.getRequest();
 
+    const fromServer = serverClientError(exception);
     const status =
-      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+      exception instanceof HttpException ? exception.getStatus() : (fromServer?.status ?? HttpStatus.INTERNAL_SERVER_ERROR);
     // An error we did not expect may contain internals (a connection string, a file path).
-    // Log it for us, but tell the client nothing beyond "Unexpected error".
-    const detail = exception instanceof HttpException ? exception.message : 'Unexpected error';
-    if (!(exception instanceof HttpException)) console.error(exception);
+    // Log it for us (with the request id, user and tenant, see request-context.ts), but tell the client nothing
+    // beyond "Unexpected error".
+    const detail = exception instanceof HttpException ? exception.message : (fromServer?.message ?? 'Unexpected error');
+    if (!(exception instanceof HttpException) && !fromServer) this.log.error(exception);
 
-    const code = exception instanceof Problem ? exception.code : (GENERIC_CODES[status] ?? 'EUR-API-0500');
+    const code = exception instanceof Problem ? exception.code : (GENERIC_CODES[status] ?? UNEXPECTED_CODE);
     reply
       .status(status)
       .header('content-type', 'application/problem+json')
-      .send({
-        type: 'about:blank',
-        title: STATUS_CODES[status] ?? 'Error',
-        status,
-        detail,
-        instance: request.url,
-        code,
-        // Lets a support engineer find this request in the logs.
-        requestId: request.headers?.['x-request-id'],
-        ...(exception instanceof Problem && exception.errors ? { errors: exception.errors } : {}),
-      });
+      .send(
+        problemBody({
+          status,
+          title: STATUS_CODES[status] ?? 'Error',
+          code,
+          detail,
+          instance: request.url,
+          // Fastify's request id, set at the start of the request (bootstrap.ts). Always present for real requests.
+          requestId: request.id,
+          errors: exception instanceof Problem ? exception.errors : undefined,
+        }),
+      );
   }
 }

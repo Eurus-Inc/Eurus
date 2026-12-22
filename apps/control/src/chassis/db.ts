@@ -3,33 +3,77 @@
 // Every customer ("tenant") has its own PostgreSQL schema named t_<orgKey>. This file is where a request
 // is pinned to one of them, so a query written as "SELECT * FROM datasets" can only ever see the
 // datasets of the tenant the request belongs to.
+//
+// The connection pool is private (decision D-1e). Code outside this file reaches the database in only three ways:
+//   - withTenant(ctx, fn): a transaction pinned to one tenant's schema. The only way to reach tenant tables.
+//   - transaction(fn):     a transaction NOT tied to a tenant, for platform tables and migrations.
+//   - platformQuery(...):  one statement on platform tables, outside any transaction.
+// A lint rule (tools/check-boundaries.mjs) fails the build if any other file touches the pool or imports `pg`.
 
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool, PoolClient } from 'pg';
+import { Inject, Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { CONFIG, Config } from './config';
 import { isValidOrgKey, TenantContext } from './tenant-context';
 
 /** A database connection inside a transaction. When created by withTenant, it can only see that tenant's tables. */
 export type Tx = PoolClient;
 
+/** How busy the pool is. `waiting` counts callers queued for a free connection. */
+export interface PoolStats {
+  total: number;
+  idle: number;
+  waiting: number;
+}
+
 @Injectable()
-export class Db implements OnModuleDestroy {
-  /** Connections are reused between requests. The pool opens them on demand, up to 10 at a time. */
-  readonly pool: Pool;
+export class Db implements OnApplicationShutdown {
+  private readonly log = new Logger('Db');
+  /** Connections are reused between requests. The pool opens them on demand, up to config.db.poolMax at a time. */
+  private readonly pool: Pool;
+  private closed = false;
 
   constructor(@Inject(CONFIG) config: Config) {
-    this.pool = new Pool({ connectionString: config.postgresUrl, max: 10 });
+    this.pool = new Pool({
+      connectionString: config.postgresUrl,
+      max: config.db.poolMax,
+      // Give up waiting for a connection instead of hanging the request forever when the database is unreachable.
+      connectionTimeoutMillis: config.db.connectTimeoutMs,
+      // Close connections that have been idle for 30 s, so a quiet app does not hold connections it does not need.
+      idleTimeoutMillis: 30_000,
+      // These two are sent to PostgreSQL as session settings on every new connection (decision D-1k):
+      // a runaway statement is cancelled, and a transaction left open (a bug, or a crashed request) is ended.
+      statement_timeout: config.db.statementTimeoutMs,
+      idle_in_transaction_session_timeout: config.db.idleInTransactionTimeoutMs,
+      // Shown in pg_stat_activity, so an operator can tell this app's connections from everyone else's.
+      application_name: 'eurus-control',
+    });
     // A connection that is sitting unused can still fail (for example when PostgreSQL restarts).
     // The pool reports that as an 'error' event, and Node exits if nothing is listening for it.
     // Logging it is enough: the pool discards the broken connection and opens a new one when needed.
-    this.pool.on('error', (err) => console.error('idle database connection failed:', err.message));
+    this.pool.on('error', (err) => this.log.error(`idle database connection failed: ${err.message}`));
   }
 
-  /** Closes all connections. Called by Nest on shutdown. */
-  async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
+  /**
+   * Closes all connections. Nest calls this LAST during shutdown, after the web server has stopped and in-flight
+   * requests have finished (decision D-1h). Closing in onModuleDestroy instead (as step 1 first did) cut the database
+   * away from requests that were still running.
+   */
+  async onApplicationShutdown(): Promise<void> {
+    await this.close();
   }
-   
+
+  /** Closes the pool once; calling it again does nothing. Tests that create their own Db call this. */
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      await this.pool.end();
+    } catch (err) {
+      // A failure here must not stop the rest of the shutdown.
+      this.log.error(`closing the database pool failed: ${(err as Error).message}`);
+    }
+  }
+
   /**
    * Runs `fn` inside a transaction that is pinned to the tenant's schema.
    * This is the only way module code should reach tenant tables.
@@ -46,9 +90,18 @@ export class Db implements OnModuleDestroy {
     });
   }
 
-  /** Runs `fn` in a transaction that is not tied to a tenant. Use it for platform tables only. */
+  /** Runs `fn` in a transaction that is not tied to a tenant. Use it for platform tables and migrations only. */
   async transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    // While a connection is checked out, the pool does not listen for its errors. If PostgreSQL ends it (for example
+    // the idle-in-transaction limit fired, or the server restarted), the 'error' event would crash the whole process.
+    // Listen, remember it, and throw this connection away instead of returning it to the pool.
+    let broken: Error | undefined;
+    const onError = (err: Error) => {
+      broken = err;
+      this.log.warn(`database connection ended during a transaction: ${err.message}`);
+    };
+    client.on('error', onError);
     try {
       await client.query('BEGIN');
       const result = await fn(client);
@@ -56,11 +109,30 @@ export class Db implements OnModuleDestroy {
       return result;
     } catch (err) {
       // Undo everything `fn` did. If the rollback itself fails, report the original error, not this one.
-      await client.query('ROLLBACK').catch(() => undefined);
+      if (!broken) await client.query('ROLLBACK').catch(() => undefined);
       throw err;
     } finally {
-      // Always hand the connection back, or the pool would run out after a few failures.
-      client.release();
+      client.off('error', onError);
+      // Always hand the connection back, or the pool would run out after a few failures. A broken one is destroyed.
+      client.release(broken);
     }
+  }
+
+  /**
+   * One statement on PLATFORM tables (schema `platform`), outside any transaction. Never use it for tenant tables:
+   * it does not pin a tenant schema, so an unqualified table name would resolve to the wrong place.
+   */
+  async platformQuery<R extends QueryResultRow = QueryResultRow>(sql: string, params: unknown[] = []): Promise<QueryResult<R>> {
+    return this.pool.query<R>(sql, params);
+  }
+
+  /** "Is the database answering?" for readiness. Throws when it is not. */
+  async ping(): Promise<void> {
+    await this.pool.query('SELECT 1');
+  }
+
+  /** Current pool usage, for readiness (saturation) and the readiness details. */
+  stats(): PoolStats {
+    return { total: this.pool.totalCount, idle: this.pool.idleCount, waiting: this.pool.waitingCount };
   }
 }

@@ -27,7 +27,7 @@ export class TenantRepository {
 
   /** The caller's own organisation. The key comes from the checked token (the TenantContext), never from the request. */
   async findCurrent(ctx: TenantContext): Promise<OrgRow | undefined> {
-    const { rows } = await this.db.pool.query<OrgRow>('SELECT * FROM platform.orgs WHERE org_key = $1', [ctx.orgKey]);
+    const { rows } = await this.db.platformQuery<OrgRow>('SELECT * FROM platform.orgs WHERE org_key = $1', [ctx.orgKey]);
     return rows[0];
   }
 }

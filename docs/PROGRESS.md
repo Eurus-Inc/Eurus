@@ -2,6 +2,15 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-22 (step 1 hardening, in review)
+
+Control chassis hardened after the reference-repo review ([decision 0010](decisions/0010-control-chassis-hardening.md)).
+The shutdown order bug is fixed. Also added: request ids and JSON logs with request context; a private connection pool
+with database time limits; migration checksums, version checks and a per-tenant lock; skip-and-report for a broken
+tenant; bare public readiness plus admin details; fail-closed configuration; trusted proxies; refusal of unknown query
+parameters; a generic isolation test; an error-registry test; a migration lint; a ratchet boundary check;
+localhost-only dev ports; and CI hardening. 150 control tests pass. A manual mutation check killed 20 of 20 mutants.
+
 ## 2026-11-13 (working method)
 
 Changed how the work is done: one service per step, a review gate after each, ordered steps instead of a calendar

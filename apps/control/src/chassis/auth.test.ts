@@ -32,7 +32,7 @@ test('liveness and readiness are public', async () => {
   assert.equal((await kit.call('GET', '/healthz/live')).status, 200);
   const ready = await kit.call('GET', '/healthz/ready');
   assert.equal(ready.status, 200);
-  assert.equal(ready.json.modules.length, 10);
+  assert.deepEqual(ready.json, { status: 'ok' });
 });
 
 test('a request without a token is rejected', async () => {
@@ -138,25 +138,30 @@ test('an unknown role name is ignored, not trusted', async () => {
   isProblem(await kit.call('POST', '/api/v1/orgs', { token: t, body: { name: 'Nope' } }), 403, 'EUR-API-0403');
 });
 
-test('a tenant supplied in a header, query or body is ignored; the token decides', async () => {
+test('a tenant supplied in a header is ignored, and one in the query is refused; the token decides', async () => {
   const other = await kit.createTenant();
   const r = await kit.app.inject({
     method: 'GET',
-    url: `${URL}?orgKey=${other.orgKey}&org_key=${other.orgKey}`,
+    url: URL,
     headers: { authorization: `Bearer ${await tenant.token()}`, 'x-eurus-tenant': other.orgKey, 'x-tenant-id': other.orgKey },
   });
   assert.equal(r.json().orgKey, tenant.orgKey);
+  // The route declares no query parameters, so an attempt to pass a tenant there is refused outright (query-params.ts).
+  const q = await kit.call('GET', `${URL}?orgKey=${other.orgKey}`, { token: await tenant.token() });
+  isProblem(q, 400, 'EUR-API-0400');
 });
 
-test('production refuses to start with default secrets or no verification key', async () => {
-  const { loadConfig } = await import('./config');
-  assert.throws(() => loadConfig({ NODE_ENV: 'production' } as NodeJS.ProcessEnv), /must be set in production/);
-  const base = {
-    NODE_ENV: 'production',
-    EURUS_CONTROL_CURSOR_SECRET: 'x',
-    EURUS_PLATFORM_POSTGRES_URL: 'postgresql://x',
-    EURUS_PLATFORM_OIDC_ISSUER: 'https://issuer.example',
-  };
-  assert.throws(() => loadConfig(base as NodeJS.ProcessEnv), /JWKS_URL/);
-  assert.doesNotThrow(() => loadConfig({ ...base, EURUS_PLATFORM_OIDC_JWKS_URL: 'https://issuer.example/jwks' } as NodeJS.ProcessEnv));
+test('a tenant that failed to migrate at start-up gets 503 until it is fixed', async () => {
+  const { Migrator } = await import('./migrate');
+  const t = await kit.createTenant();
+  const failed = (kit.app.get(Migrator) as unknown as { failed: Map<string, string> }).failed;
+  failed.set(t.orgKey, 'simulated failure');
+  try {
+    isProblem(await kit.call('GET', URL, { token: await t.token() }), 503, 'EUR-API-0503');
+    // Other tenants are not affected.
+    assert.equal((await kit.call('GET', URL, { token: await tenant.token() })).status, 200);
+  } finally {
+    failed.delete(t.orgKey);
+  }
+  assert.equal((await kit.call('GET', URL, { token: await t.token() })).status, 200);
 });

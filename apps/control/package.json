@@ -7,8 +7,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "dev": "tsc -p tsconfig.json && node dist/main.js",
-    "test": "tsc -p tsconfig.json && node --test \"dist/**/*.test.js\""
+    "dev": "tsc -p tsconfig.json && EURUS_DEV_DEFAULTS=1 node dist/main.js",
+    "test": "tsc -p tsconfig.json && EURUS_DEV_DEFAULTS=1 EURUS_CONTROL_LOG_LEVEL=${EURUS_CONTROL_LOG_LEVEL:-warn} node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

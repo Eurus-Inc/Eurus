@@ -5,10 +5,15 @@
   "EUR-API-0404": "Not found",
   "EUR-API-0409": "Conflict or operation in progress",
   "EUR-API-0412": "Precondition failed (ETag)",
+  "EUR-API-0413": "Payload too large",
+  "EUR-API-0415": "Unsupported media type",
   "EUR-API-0422": "Idempotency key mismatch",
   "EUR-API-0429": "Rate limited",
   "EUR-API-0500": "Unexpected error",
   "EUR-API-0503": "Dependency unavailable",
   "EUR-API-0504": "Deadline exceeded",
+  "EUR-DS-4041": "Dataset or document not found",
+  "EUR-DS-4151": "Document media type not supported",
+  "EUR-ING-1000": "Document indexing failed (no more specific reason was reported)",
   "EUR-ORG-0409": "Organization key already in use"
 }

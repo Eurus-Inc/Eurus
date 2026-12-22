@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.dataset.document.uploaded.v1.json",
+  "title": "eurus.dataset.document.uploaded.v1 data",
+  "description": "A document was stored and needs indexing. Published by dataset, consumed by ingestion. Thin: no content.",
+  "type": "object",
+  "required": ["datasetId", "documentId", "contentVersion", "docType", "title", "objectKey"],
+  "additionalProperties": false,
+  "properties": {
+    "datasetId": { "type": "string", "format": "uuid" },
+    "documentId": { "type": "string", "format": "uuid" },
+    "contentVersion": { "type": "integer", "minimum": 1 },
+    "docType": { "type": "string" },
+    "title": { "type": "string" },
+    "objectKey": { "type": "string", "description": "Slice 1 only: removed when ingestion gets a service credential and reads this from the dataset module." }
+  }
+}

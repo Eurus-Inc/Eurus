@@ -6,11 +6,16 @@
 import 'reflect-metadata';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Pool } from 'pg';
 import { AppModule } from './app.module';
-import { configureApp } from './bootstrap';
+import { configureApp, createAdapter } from './bootstrap';
+import { loadConfig } from './chassis/config';
 import { uuid7 } from './chassis/ids';
+import { Outbox } from './chassis/outbox';
 
 export const ISSUER = 'http://test-issuer';
 export const POSTGRES_URL = process.env.EURUS_PLATFORM_POSTGRES_URL ?? 'postgresql://eurus:eurus@localhost:5432/eurus';
@@ -31,14 +36,21 @@ export interface Claims {
 export async function startApp() {
   const { publicKey, privateKey } = await generateKeyPair('ES256');
   const publicPem = await exportSPKI(publicKey);
+  // Uploaded files go to a throw-away folder, removed in close().
+  const objectDir = mkdtempSync(join(tmpdir(), 'eurus-objects-'));
   Object.assign(process.env, {
+    EURUS_PLATFORM_OBJECT_DIR: objectDir,
+    // Tests drive the outbox by hand (outbox.pollAll()), so no timer runs in the background.
+    EURUS_CONTROL_OUTBOX_DISABLED: '1',
+    // Small, so the size limit can be tested without sending megabytes.
+    EURUS_CONTROL_MAX_UPLOAD_BYTES: '5000',
     EURUS_PLATFORM_POSTGRES_URL: POSTGRES_URL,
     EURUS_PLATFORM_OIDC_ISSUER: ISSUER,
     EURUS_PLATFORM_JWT_PUBLIC_KEY: publicPem,
   });
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(createAdapter(loadConfig()));
   configureApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
@@ -65,15 +77,17 @@ export async function startApp() {
 
   const platformToken = () => token({ tid: '_platform', roles: ['PlatformAdmin'] });
 
-  async function call(method: string, url: string, opts: { token?: string; body?: unknown } = {}) {
-    const headers: Record<string, string> = {};
+  /** `body` is sent as JSON. `raw` is sent as-is with `type` as its Content-Type (used for file uploads). */
+  async function call(method: string, url: string, opts: { token?: string; body?: unknown; raw?: Buffer; type?: string; headers?: Record<string, string> } = {}) {
+    const headers: Record<string, string> = { ...opts.headers };
     if (opts.token) headers.authorization = `Bearer ${opts.token}`;
-    if (opts.body !== undefined) headers['content-type'] = 'application/json';
+    if (opts.type) headers['content-type'] = opts.type;
+    else if (opts.body !== undefined) headers['content-type'] = 'application/json';
     const res = await app.inject({
       method: method as 'GET',
       url,
       headers,
-      payload: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      payload: opts.raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
     });
     let json: any;
     try {
@@ -102,11 +116,15 @@ export async function startApp() {
   async function close() {
     for (const k of orgKeys) {
       await pool.query(`DROP SCHEMA IF EXISTS "t_${k}" CASCADE`);
+      await pool.query('DELETE FROM platform.inbox WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [k]);
+      await pool.query('DELETE FROM platform.outbox_failures WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [k]);
+      await pool.query('DELETE FROM platform.outbox WHERE org_key = $1', [k]);
       await pool.query('DELETE FROM platform.orgs WHERE org_key = $1', [k]);
     }
     await pool.end();
     await app.close();
+    rmSync(objectDir, { recursive: true, force: true });
   }
 
-  return { app, pool, publicPem, call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
+  return { app, pool, publicPem, objectDir, outbox: app.get(Outbox), call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
 }
