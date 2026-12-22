@@ -4,14 +4,43 @@
   "title": "eurus.dataset.document.uploaded.v1 data",
   "description": "A document was stored and needs indexing. Published by dataset, consumed by ingestion. Thin: no content.",
   "type": "object",
-  "required": ["datasetId", "documentId", "contentVersion", "docType", "title", "objectKey"],
+  "required": [
+    "datasetId",
+    "documentId",
+    "attempt",
+    "contentVersion",
+    "docType",
+    "title",
+    "objectKey"
+  ],
   "additionalProperties": false,
   "properties": {
-    "datasetId": { "type": "string", "format": "uuid" },
-    "documentId": { "type": "string", "format": "uuid" },
-    "contentVersion": { "type": "integer", "minimum": 1 },
-    "docType": { "type": "string" },
-    "title": { "type": "string" },
-    "objectKey": { "type": "string", "description": "Slice 1 only: removed when ingestion gets a service credential and reads this from the dataset module." }
+    "datasetId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which indexing attempt this is (or answers). Incremented on every retry; a result is applied only for the current attempt."
+    },
+    "contentVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "docType": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "objectKey": {
+      "type": "string",
+      "description": "Slice 1 only: removed when ingestion gets a service credential and reads this from the dataset module."
+    }
   }
 }

@@ -34,4 +34,10 @@ CREATE TABLE documents (
 );
 CREATE INDEX ix_documents_dataset ON documents (dataset_id, created_at DESC, document_id DESC);`,
   },
+  {
+    // Which indexing attempt is current (decision D-3i). Every retry increments it, and a result is applied only if it
+    // names the current attempt, so a late answer from an earlier attempt can never overwrite a newer one.
+    version: 2,
+    sql: `ALTER TABLE documents ADD COLUMN IF NOT EXISTS attempt int NOT NULL DEFAULT 1;`,
+  },
 ]);

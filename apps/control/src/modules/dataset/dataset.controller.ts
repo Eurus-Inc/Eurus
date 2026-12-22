@@ -9,6 +9,7 @@ import { invalid, Problem } from '../../chassis/problem';
 import { TenantContext } from '../../chassis/tenant-context';
 import { parseObject, requireUuid } from '../../chassis/validate';
 import { DatasetService, SUPPORTED_MEDIA_TYPES } from './dataset.service';
+import { cleanFileName, contentMatches, EXTENSIONS, extensionOf } from './file-checks';
 
 // Reading is open to every member of the tenant ('dataset.read', set on the whole controller); changing datasets and
 // documents needs 'dataset.write' (see chassis/permissions.ts for which roles have it).
@@ -66,9 +67,18 @@ export class DatasetController {
     if (!(SUPPORTED_MEDIA_TYPES as readonly string[]).includes(mediaType) || !Buffer.isBuffer(body)) {
       throw new Problem(415, 'EUR-DS-4151', `Unsupported media type "${mediaType}". Supported: ${SUPPORTED_MEDIA_TYPES.join(', ')}`);
     }
-    if (!name || name.length > 255) throw invalid('Query parameter "name" (the file name, up to 255 characters) is required');
+    const title = cleanFileName(name ?? '');
+    if (!title) throw invalid('Query parameter "name" (the file name) is required');
+    const ext = extensionOf(title);
+    if (ext && !EXTENSIONS[mediaType].includes(ext)) {
+      throw new Problem(415, 'EUR-DS-4151', `The name ends in "${ext}", which does not match the media type "${mediaType}"`);
+    }
     if (body.length === 0) throw invalid('The file is empty');
-    const result = await this.service.upload(ctx, id, name, mediaType, body);
+    // The header is only a claim; the first bytes must agree with it (D-3c).
+    if (!contentMatches(mediaType, body)) {
+      throw new Problem(415, 'EUR-DS-4152', `The content does not look like "${mediaType}"`);
+    }
+    const result = await this.service.upload(ctx, id, title, mediaType, body);
     // 202 when indexing was started (new or retried), 200 when the same file was already there.
     reply.code(result.created ? 202 : 200);
     return result.document;

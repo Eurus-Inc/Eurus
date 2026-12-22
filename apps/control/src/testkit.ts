@@ -46,8 +46,8 @@ export async function startApp() {
   const objectDir = mkdtempSync(join(tmpdir(), 'eurus-objects-'));
   Object.assign(process.env, {
     EURUS_PLATFORM_OBJECT_DIR: objectDir,
-    // Tests drive the outbox by hand (outbox.pollAll()), so no timer runs in the background.
-    EURUS_CONTROL_OUTBOX_DISABLED: '1',
+    // Tests drive the outbox and the sweepers by hand (outbox.pollAll(), sweeper.sweepStuck()...), so no timer runs.
+    EURUS_CONTROL_BACKGROUND_DISABLED: '1',
     // Small, so the size limit can be tested without sending megabytes.
     EURUS_CONTROL_MAX_UPLOAD_BYTES: '5000',
     EURUS_PLATFORM_POSTGRES_URL: POSTGRES_URL,
@@ -123,8 +123,7 @@ export async function startApp() {
   async function close() {
     for (const k of orgKeys) {
       await pool.query(`DROP SCHEMA IF EXISTS "t_${k}" CASCADE`);
-      await pool.query('DELETE FROM platform.inbox WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [k]);
-      await pool.query('DELETE FROM platform.outbox_failures WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [k]);
+      await pool.query('DELETE FROM platform.outbox_deliveries WHERE event_id IN (SELECT id FROM platform.outbox WHERE org_key = $1)', [k]);
       await pool.query('DELETE FROM platform.outbox WHERE org_key = $1', [k]);
       await pool.query('DELETE FROM platform.orgs WHERE org_key = $1', [k]);
     }

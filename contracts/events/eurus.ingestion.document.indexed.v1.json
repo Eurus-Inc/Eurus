@@ -4,12 +4,38 @@
   "title": "eurus.ingestion.document.indexed.v1 data",
   "description": "A document finished indexing. Published by ingestion, consumed by dataset.",
   "type": "object",
-  "required": ["datasetId", "documentId", "chunkCount", "status"],
+  "required": [
+    "datasetId",
+    "documentId",
+    "attempt",
+    "chunkCount",
+    "status"
+  ],
   "additionalProperties": false,
   "properties": {
-    "datasetId": { "type": "string", "format": "uuid" },
-    "documentId": { "type": "string", "format": "uuid" },
-    "chunkCount": { "type": "integer", "minimum": 0 },
-    "status": { "type": "string", "enum": ["indexed", "partially_indexed"] }
+    "datasetId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which indexing attempt this is (or answers). Incremented on every retry; a result is applied only for the current attempt."
+    },
+    "chunkCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "indexed",
+        "partially_indexed"
+      ]
+    }
   }
 }

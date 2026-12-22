@@ -2,7 +2,8 @@
 //
 //   GET /healthz/live           "the process is running"          public, checks nothing on purpose
 //   GET /healthz/ready          "send me traffic"                 public, answers only {status}
-//   GET /healthz/ready/details  modules, pool, failed tenants     PlatformAdmin only (decision D-1i)
+//   GET /healthz/ready/details  modules, pool, failed tenants,     PlatformAdmin only (decision D-1i)
+//                               outbox backlog
 //
 // The public readiness answer is deliberately bare: the module list, versions and pool numbers help an attacker map
 // the system, so they moved behind a platform token (LiteLLM does the same).
@@ -13,6 +14,7 @@ import { Permission } from './permissions';
 import { Db } from './db';
 import { Lifecycle } from './lifecycle';
 import { Migrator } from './migrate';
+import { Outbox } from './outbox';
 import { Problem } from './problem';
 import { MODULE_INFO } from '../modules';
 
@@ -59,6 +61,7 @@ export class HealthController {
     @Inject(Db) private readonly db: Db,
     @Inject(Lifecycle) private readonly lifecycle: Lifecycle,
     @Inject(Migrator) private readonly migrator: Migrator,
+    @Inject(Outbox) private readonly outbox: Outbox,
   ) {}
 
   /**
@@ -94,6 +97,9 @@ export class HealthController {
       modules: MODULE_INFO,
       pool: this.db.stats(),
       tenantsUnavailable: this.migrator.failures(),
+      // Pending and parked events per consumer (review B3). A parked event means a document may be stuck until a
+      // person looks; unpark it with `npm run outbox:unpark -- <consumer> <eventId>`.
+      outbox: await this.outbox.backlog(),
     };
   }
 
