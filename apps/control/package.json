@@ -11,7 +11,7 @@
     "test": "tsc -p tsconfig.json && EURUS_DEV_DEFAULTS=1 EURUS_CONTROL_LOG_LEVEL=${EURUS_CONTROL_LOG_LEVEL:-warn} node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
-    "@nestjs/common": "^11.0.0",
+    "@nestjs/common": "^12.7.3",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-fastify": "^11.0.0",
     "jose": "^6.3.1",
