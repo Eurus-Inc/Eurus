@@ -136,10 +136,22 @@ paths:
   /api/v1/datasets/{datasetId}/documents:
     post:
       summary: Upload a document (single step; raw body, Content-Type is the media type)
-      description: Stores the file, records the document and queues indexing in one transaction. The same bytes in the same dataset return the existing document (200); a document that failed indexing is retried (202).
+      description: >-
+        Records the document and queues indexing in one transaction (the file is written just before and removed again
+        if that transaction fails). The same bytes in the same dataset return the existing document (200), which keeps
+        its original title even if this upload used another name. A document that failed indexing is retried as a new
+        attempt (202). The first bytes must match the media type (a PDF starts with %PDF-; text is UTF-8 without NUL
+        bytes). Organization limits on document count and stored bytes give 409 EUR-DS-4091.
       parameters:
         - { $ref: '#/components/parameters/datasetId' }
-        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 255 } }
+        - name: name
+          in: query
+          required: true
+          description: >-
+            File name. Control characters and path separators are removed, spaces collapsed, and the name cut to 200
+            bytes (keeping the extension). The extension must fit the media type (.pdf; .txt .text .log .csv; .md
+            .markdown), otherwise 415 EUR-DS-4151. A name with nothing usable left gives 400.
+          schema: { type: string, minLength: 1, maxLength: 255 }
       requestBody:
         required: true
         content:
@@ -153,8 +165,9 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: 'The organization has reached its document or storage limit (EUR-DS-4091)', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
         '413': { $ref: '#/components/responses/Problem' }
-        '415': { $ref: '#/components/responses/Problem' }
+        '415': { description: 'Unsupported media type (EUR-DS-4151), an extension that does not fit it (EUR-DS-4151), or content that does not match it (EUR-DS-4152)', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
     get:
       summary: List documents of a dataset (any tenant role), newest first
       parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
@@ -173,6 +186,7 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
     delete:
       summary: Delete a document and its stored file (Admin, OrgAdmin, DatasetAdmin)
+      description: The row is removed and a deleted event queued in one transaction; the file is removed after that. If removing the file fails, the answer is still 204 and the daily orphan sweep removes it later.
       parameters: [ { $ref: '#/components/parameters/datasetId' }, { $ref: '#/components/parameters/documentId' } ]
       responses:
         '204': { description: Deleted }

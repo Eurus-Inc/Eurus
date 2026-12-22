@@ -4,12 +4,41 @@
   "title": "eurus.ingestion.document.failed.v1 data",
   "description": "A document could not be indexed. Published by ingestion, consumed by dataset.",
   "type": "object",
-  "required": ["datasetId", "documentId", "errorCode", "step"],
+  "required": [
+    "datasetId",
+    "documentId",
+    "attempt",
+    "errorCode",
+    "step"
+  ],
   "additionalProperties": false,
   "properties": {
-    "datasetId": { "type": "string", "format": "uuid" },
-    "documentId": { "type": "string", "format": "uuid" },
-    "errorCode": { "type": "string", "pattern": "^EUR-[A-Z]+-[0-9]{4}$" },
-    "step": { "type": "string", "enum": ["fetch", "parse", "chunk", "embed", "write"] }
+    "datasetId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which indexing attempt this is (or answers). Incremented on every retry; a result is applied only for the current attempt."
+    },
+    "errorCode": {
+      "type": "string",
+      "pattern": "^EUR-[A-Z]+-[0-9]{4}$"
+    },
+    "step": {
+      "type": "string",
+      "enum": [
+        "fetch",
+        "parse",
+        "chunk",
+        "embed",
+        "write"
+      ]
+    }
   }
 }

@@ -32,6 +32,14 @@ export interface Config {
   outboxPollMs: number;
   /** Largest upload accepted, in bytes. Bigger requests are refused before the body is read in full. */
   maxUploadBytes: number;
+  /** Events every consumer has applied are deleted after this many days (decision D-3n). */
+  outboxRetentionDays: number;
+  /** Per-tenant storage limits, counted inside the upload transaction (decision D-3k). */
+  tenantLimits: { maxDocuments: number; maxBytes: number };
+  /** Stuck-document sweeper (decision D-3o): a document `indexing` longer than this is retried or failed. */
+  indexingTimeoutMinutes: number;
+  /** How many indexing attempts a document gets before it is marked failed. */
+  maxIndexingAttempts: number;
   /** Database limits (decision D-1k). Each one stops a stuck query or a forgotten transaction from holding a connection forever. */
   db: {
     /** Most connections this process opens to PostgreSQL. */
@@ -139,6 +147,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
     objectDir: env.EURUS_PLATFORM_OBJECT_DIR ?? '.data/objects',
     outboxPollMs: int('EURUS_CONTROL_OUTBOX_POLL_MS', 1000, 50, 600_000),
     maxUploadBytes: int('EURUS_CONTROL_MAX_UPLOAD_BYTES', 20 * 1024 * 1024, 1, 1024 * 1024 * 1024),
+    outboxRetentionDays: int('EURUS_CONTROL_OUTBOX_RETENTION_DAYS', 14, 1, 3650),
+    tenantLimits: {
+      maxDocuments: int('EURUS_CONTROL_TENANT_MAX_DOCUMENTS', 1000, 1, 10_000_000),
+      maxBytes: int('EURUS_CONTROL_TENANT_MAX_BYTES', 1024 * 1024 * 1024, 1, Number.MAX_SAFE_INTEGER),
+    },
+    indexingTimeoutMinutes: int('EURUS_CONTROL_INDEXING_TIMEOUT_MINUTES', 30, 1, 24 * 60),
+    maxIndexingAttempts: int('EURUS_CONTROL_MAX_INDEXING_ATTEMPTS', 3, 1, 20),
     db: {
       poolMax: int('EURUS_CONTROL_DB_POOL_MAX', 20, 1, 500),
       statementTimeoutMs: int('EURUS_CONTROL_DB_STATEMENT_TIMEOUT_MS', 15_000, 100, 3_600_000),
@@ -156,6 +171,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
   if (problems.length) throw new Error(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
   // Frozen, so no code can change a setting after start-up (a change would apply to some requests and not others).
   Object.freeze(config.db);
+  Object.freeze(config.tenantLimits);
   Object.freeze(config.trustedProxies);
   return Object.freeze(config);
 }

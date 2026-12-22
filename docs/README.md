@@ -26,3 +26,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0010](decisions/0010-control-chassis-hardening.md) | Control chassis hardening after the reference-repo review |
 | [0011](decisions/0011-token-validation-hardening.md) | Token validation hardening after the reference-repo review |
 | [0012](decisions/0012-system-context-and-service-identities.md) | System context and service identities (design now, code at step 7) |
+| [0013](decisions/0013-dataset-and-outbox-hardening.md) | Dataset and outbox hardening after the reference-repo review |

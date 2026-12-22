@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "dev": "tsc -p tsconfig.json && EURUS_DEV_DEFAULTS=1 node dist/main.js",
+    "outbox:unpark": "node dist/outbox-unpark.js",
     "test": "tsc -p tsconfig.json && EURUS_DEV_DEFAULTS=1 EURUS_CONTROL_LOG_LEVEL=${EURUS_CONTROL_LOG_LEVEL:-warn} node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "@nestjs/testing": "^11.0.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
+    "ajv": "^8.20.0",
     "typescript": "^5.6.0"
   }
 }

@@ -106,6 +106,40 @@ CREATE TABLE IF NOT EXISTS platform.outbox_failures (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (consumer, event_id)
 );
+-- inbox and outbox_failures above are the first version of delivery tracking. They are no longer written; their rows
+-- are copied into outbox_deliveries below. They are kept (not dropped) on purpose: dropping is a destructive change
+-- that waits until every running copy of the app uses outbox_deliveries (expand, then contract later).
+
+-- Every consumer and the event types it reads, so retention knows when all of them have applied an event.
+CREATE TABLE IF NOT EXISTS platform.outbox_consumers (
+  name       text PRIMARY KEY,
+  types      text[] NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per (consumer, event): the delivery state machine described in outbox.ts and contracts/events/README.md.
+CREATE TABLE IF NOT EXISTS platform.outbox_deliveries (
+  consumer     text NOT NULL,
+  event_id     uuid NOT NULL,
+  state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'applied', 'parked')),
+  attempts     int  NOT NULL DEFAULT 0,
+  available_at timestamptz NOT NULL DEFAULT now(),
+  last_error   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  applied_at   timestamptz,
+  PRIMARY KEY (consumer, event_id)
+);
+-- The claim query reads only pending rows, oldest first; this partial index serves exactly that.
+CREATE INDEX IF NOT EXISTS ix_outbox_deliveries_claim ON platform.outbox_deliveries (consumer, available_at, event_id) WHERE state = 'pending';
+
+-- Carry the first version's records over (runs every start; ON CONFLICT makes it a no-op after the first time).
+-- Dead-lettered events become 'parked', the rest 'applied'.
+INSERT INTO platform.outbox_deliveries (consumer, event_id, state, attempts, last_error)
+  SELECT consumer, event_id, 'parked', attempts, last_error FROM platform.outbox_failures WHERE attempts >= 5
+  ON CONFLICT DO NOTHING;
+INSERT INTO platform.outbox_deliveries (consumer, event_id, state, applied_at)
+  SELECT consumer, event_id, 'applied', processed_at FROM platform.inbox
+  ON CONFLICT DO NOTHING;
 `;
 
 /** Fixed numbers for PostgreSQL advisory locks (named locks for our own use). Arbitrary, but must never change. */

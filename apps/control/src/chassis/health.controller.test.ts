@@ -6,13 +6,15 @@ import { Db } from './db';
 import { HealthController, SATURATION_WINDOW_MS, SaturationWatch } from './health.controller';
 import { Lifecycle } from './lifecycle';
 import { Migrator } from './migrate';
+import { Outbox } from './outbox';
 import { Problem } from './problem';
 
 function controller(opts: { ping?: () => Promise<void>; waiting?: () => number; failures?: Record<string, string> } = {}) {
   const db = { ping: opts.ping ?? (async () => undefined), stats: () => ({ total: 1, idle: 1, waiting: opts.waiting?.() ?? 0 }) } as unknown as Db;
   const migrator = { failures: () => opts.failures ?? {} } as unknown as Migrator;
   const lifecycle = new Lifecycle();
-  return { health: new HealthController(db, lifecycle, migrator), lifecycle };
+  const outbox = { backlog: async () => [{ consumer: 'dataset', pending: 2, parked: 1, oldestPendingSeconds: 30 }] } as unknown as Outbox;
+  return { health: new HealthController(db, lifecycle, migrator, outbox), lifecycle };
 }
 
 const is503 = (e: unknown) => e instanceof Problem && e.getStatus() === 503 && e.code === 'EUR-API-0503';
@@ -32,13 +34,14 @@ test('public readiness says only "ok": no module list, versions or pool numbers'
   assert.deepEqual(await health.ready(), { status: 'ok' });
 });
 
-test('the details (platform admins only) include modules, pool and tenants that failed to migrate', async () => {
+test('the details (platform admins only) include modules, pool, tenants that failed to migrate and the outbox backlog', async () => {
   const { health } = controller({ failures: { acme: 'boom' } });
   const d = await health.details();
   assert.equal(d.app, 'eurus-control');
   assert.ok(d.modules.length > 0);
   assert.deepEqual(d.pool, { total: 1, idle: 1, waiting: 0 });
   assert.deepEqual(d.tenantsUnavailable, { acme: 'boom' });
+  assert.deepEqual(d.outbox, [{ consumer: 'dataset', pending: 2, parked: 1, oldestPendingSeconds: 30 }]);
 });
 
 test('readiness is 503 as soon as shutdown starts, even though the database still answers', async () => {

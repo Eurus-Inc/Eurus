@@ -126,6 +126,27 @@ export class Db implements OnApplicationShutdown {
     return this.pool.query<R>(sql, params);
   }
 
+  /**
+   * Runs `fn` only if no other process holds the same job lock, and returns its result; returns undefined (without
+   * running `fn`) if someone else holds it. Used so a background job (retention, sweepers) runs on one replica at a
+   * time. The lock is a SESSION advisory lock on a connection that sits outside any transaction, so the
+   * idle-in-transaction limit cannot cut it off while `fn` works on other connections. If this process dies,
+   * PostgreSQL releases the lock with the connection.
+   */
+  async withSessionLock<T>(key: number, fn: () => Promise<T>): Promise<T | undefined> {
+    const client = await this.pool.connect();
+    let locked = false;
+    try {
+      const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [key]);
+      locked = rows[0].ok === true;
+      if (!locked) return undefined;
+      return await fn();
+    } finally {
+      if (locked) await client.query('SELECT pg_advisory_unlock($1)', [key]).catch(() => undefined);
+      client.release();
+    }
+  }
+
   /** "Is the database answering?" for readiness. Throws when it is not. */
   async ping(): Promise<void> {
     await this.pool.query('SELECT 1');

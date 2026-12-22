@@ -13,7 +13,10 @@
   "EUR-API-0503": "Dependency unavailable",
   "EUR-API-0504": "Deadline exceeded",
   "EUR-DS-4041": "Dataset or document not found",
+  "EUR-DS-4081": "Document indexing timed out after the maximum number of attempts",
+  "EUR-DS-4091": "Organization storage limit reached (documents or bytes)",
   "EUR-DS-4151": "Document media type not supported",
+  "EUR-DS-4152": "Document content does not match its declared media type",
   "EUR-ING-1000": "Document indexing failed (no more specific reason was reported)",
   "EUR-ORG-0409": "Organization key already in use"
 }

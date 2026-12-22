@@ -2,6 +2,21 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-22 (step 3 hardening, in review)
+
+Dataset and outbox hardened ([decision 0013](decisions/0013-dataset-and-outbox-hardening.md)). Fixed four defects:
+- a delete answered 500 when removing the file failed;
+- a late result from an old attempt could overwrite a newer one;
+- a failed upload could delete the file of a committed row;
+- events were never checked against their contracts.
+
+The outbox is now a delivery table per (consumer, event) with `SKIP LOCKED` claims, back-off, parking, permanent
+errors, hourly retention, a backlog view and an un-park command. Its protocol for the Python worker is in
+`contracts/events/README.md`. The design and SQL are adapted from LiteLLM (credited in `THIRD_PARTY_NOTICES.md`).
+Also added: an `attempt` on documents and events, stuck-document and orphan-file sweepers (one replica, broken tenants
+skipped), per-tenant limits, content and file-name checks, and deletion rules in the spec. 190 control tests pass. The
+mutation check killed 20 of 20 mutants after three tests were strengthened.
+
 ## 2026-12-22 (step 2 hardening, in review)
 
 Token validation hardened ([decision 0011](decisions/0011-token-validation-hardening.md)); system and service identity designed
