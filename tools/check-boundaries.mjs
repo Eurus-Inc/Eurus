@@ -7,7 +7,7 @@
 //      (decision D-1e). Everything else goes through Db.withTenant / transaction / platformQuery, so tenant data is
 //      reached only through a transaction pinned to the tenant's schema. Tests and the testkit are exempt.
 //
-// It is a RATCHET (decision D-1q, the "shrink-only baseline" idea from Onyx): violations that already existed when a
+// It is a RATCHET (decision D-1q, a shrink-only baseline): violations that already existed when a
 // rule was introduced may be listed in tools/boundaries-baseline.json. A violation NOT in that list fails the check,
 // and so does a listed one that no longer occurs (remove it, so the list can only get shorter). Today the list is empty.
 // Usage: node tools/check-boundaries.mjs   (exit code 1 when a rule is broken)

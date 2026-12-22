@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 // or start-up fails with ONE error that lists every problem. Development defaults (a local database, a dev signing
 // secret) are used only when EURUS_DEV_DEFAULTS=1 is set, which the Makefile and the test scripts do. Without that
 // switch a forgotten variable stops the app instead of silently running a production box on laptop settings,
-// which is the most common failure found across the seven reference platforms (they "fail open").
+// which is the most common way such systems "fail open".
 
 export interface Config {
   /** Where the platform database is. */

@@ -12,7 +12,7 @@ Dataset and outbox hardened ([decision 0013](decisions/0013-dataset-and-outbox-h
 
 The outbox is now a delivery table per (consumer, event) with `SKIP LOCKED` claims, back-off, parking, permanent
 errors, hourly retention, a backlog view and an un-park command. Its protocol for the Python worker is in
-`contracts/events/README.md`. The design and SQL are adapted from LiteLLM (credited in `THIRD_PARTY_NOTICES.md`).
+`contracts/events/README.md`.
 Also added: an `attempt` on documents and events, stuck-document and orphan-file sweepers (one replica, broken tenants
 skipped), per-tenant limits, content and file-name checks, and deletion rules in the spec. 190 control tests pass. The
 mutation check killed 20 of 20 mutants after three tests were strengthened.

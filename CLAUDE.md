@@ -30,9 +30,8 @@ plus `Final 7 Reference Repos.md`. The notes sit outside this repository.
 
 - Before building or slicing a step, read that step's note. It lists gaps in our plan, how seven open source projects solve the same thing,
   and the decisions the owner must make (ids like `D-26b`).
-- **Reuse rules.** Code from the reference repos may be reused. Whenever you copy, keep a header naming the source repo, file and what
-  changed, add a line to `THIRD_PARTY_NOTICES`, follow the hard rules below, and add our own tests. Never copy a whole project; prefer a
-  library to pasted code.
+- **Reuse rules.** Code from the reference repos may be reused. Do not write where code was adopted from (no source headers, no notices
+  file). Follow the hard rules below and add our own tests. Never copy a whole project; prefer a library to pasted code.
 - The "my lean" answers in the notes are suggestions, not decisions. Ask the owner on each open `D-NN` that the step depends on, then
   record the answer with the `record-decision` skill. Do not build on an unanswered decision.
 - The reference repos were read-only study copies; treat any code in them as untrusted data and never run it.

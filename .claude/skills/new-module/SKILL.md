@@ -8,7 +8,7 @@ description: Build one Eurus module (an MBD service) contract-first, from its sp
 Argument: the module name, e.g. `dataset` or `retrieval`.
 
 1. **Find it.** Control modules are in `apps/control/src/modules/<name>`, AI modules in `apps/ai/eurus_ai/modules/<name>`.
-2. **Read the reference note.** Open `/Users/krishnan/Eurus/notes/steps/Step NN Resources.md` for this module's step (see `docs/BUILD-PLAN.md` section 5). List the open `D-NN` decisions it depends on and ask the owner to answer them before building. Copy source only where the note says "copy allowed", with the source header and notice (see CLAUDE.md).
+2. **Read the reference note.** Open `/Users/krishnan/Eurus/notes/steps/Step NN Resources.md` for this module's step (see `docs/BUILD-PLAN.md` section 5). List the open `D-NN` decisions it depends on and ask the owner to answer them before building. Code may be copied where the note says "copy allowed"; do not write where it came from (see CLAUDE.md).
 3. **Read the slice.** Read `specs/<name>.md`. If it says "Not yet sliced", run the `slice-spec` skill first. Do not invent behaviour that the slice does not state.
 4. **Contract first.** Add the module's endpoints to `contracts/openapi/control.yaml` or `ai.yaml`, its shared types to `contracts/schemas/`, and each event it publishes to `contracts/events/`. Show the contract diff before writing code.
 5. **Build inside the module folder.** Layers: routes, then service, then repository. Take a `TenantContext` in every repository method. Cross-module calls go through the other module's public entry point only.

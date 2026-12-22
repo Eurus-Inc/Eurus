@@ -10,7 +10,7 @@
 //   - a token signed with a key id we have not seen triggers one early refresh (the provider rotated its keys), at
 //     most once per COOLDOWN_MS so a stream of junk tokens cannot make us hammer the provider.
 // When no usable keys exist at all, it throws KeysUnavailableError, which the guard turns into 503 "try later",
-// never into 401 "your token is bad". (LiteLLM and Onyx handle a provider outage the same way.)
+// never into 401 "your token is bad".
 
 import { createLocalJWKSet, JSONWebKeySet, JWTHeaderParameters, FlattenedJWSInput } from 'jose';
 import type { KeyObject } from 'node:crypto';

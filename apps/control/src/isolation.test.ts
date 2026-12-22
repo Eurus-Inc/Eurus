@@ -6,7 +6,7 @@
 //   - tenant B cannot read it, cannot see it in a list, and cannot delete it (it gets 404, never the data);
 //   - tenant A still can.
 // The first test fails if a module registers tenant migrations (it owns tenant tables) but has no probe here, so a
-// new module cannot quietly skip the isolation check. (LibreChat's "conformance suite" for tenant storage is the idea.)
+// new module cannot quietly skip the isolation check.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { registeredTenantMigrations } from './chassis/migrate';

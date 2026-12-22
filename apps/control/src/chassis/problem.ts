@@ -42,7 +42,7 @@ export const invalid = (detail: string, errors?: Problem['errors']) => new Probl
 /**
  * The problem `type` for a code (decision D-1c). RFC 9457 says `type` should identify the kind of problem. A URN
  * such as "urn:eurus:error:EUR-API-0404" does that without promising a documentation web page at a URL, and gives
- * clients one stable value to switch on. (LiteLLM uses the same idea: "urn:litellm:error:...".)
+ * clients one stable value to switch on.
  */
 export const problemType = (code: string) => `urn:eurus:error:${code}`;
 

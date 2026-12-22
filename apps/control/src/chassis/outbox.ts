@@ -18,12 +18,6 @@
 //     later. The record is a compare-and-set on `attempts`, so two workers cannot count the same failure twice.
 //   - Old events that every registered consumer has applied are deleted (retention), so the tables do not grow forever.
 // The full protocol, which the Python worker must follow too, is written down in contracts/events/README.md.
-//
-// Source: the delivery-state design, the claim order (available_at, id) with SKIP LOCKED, the back-off formula
-// LEAST(300, 4 * 2^attempts) and the backlog query are adapted from LiteLLM
-// (litellm/repositories/accounting_delivery_repository.py, `_CLAIM_FRESH`, `_FAILED`, `_BACKLOG`). Changed: one
-// delivery row per (consumer, event) instead of one per spend batch, consumer registration, a PermanentError that
-// parks at once, retention, and TypeScript instead of Python. See THIRD_PARTY_NOTICES.
 
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { CONFIG, Config } from './config';

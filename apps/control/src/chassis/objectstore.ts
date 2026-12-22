@@ -3,7 +3,7 @@
 // ObjectStore is the interface the rest of the app uses: put, get, remove, exists and list. Today the only
 // implementation keeps files in a folder on disk. Later a cloud one (Supabase Storage, R2 or S3) can replace it without
 // touching any module, because modules only ever call these methods. `list` and `exists` exist for the orphan-file
-// sweep (decision D-3p); every reference platform's store offers them.
+// sweep (decision D-3p); every object store offers them.
 
 import { Inject, Injectable } from '@nestjs/common';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';

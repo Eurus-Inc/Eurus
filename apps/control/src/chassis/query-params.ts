@@ -1,8 +1,7 @@
 // Unknown query parameters are refused (review item S4).
 //
 // A mistyped filter such as ?statsu=failed would otherwise be silently ignored, and the caller would get EVERY row
-// while believing they got a filtered list (LiteLLM's comment on the same rule: "a silently ignored filter
-// over-returns data"). Request bodies already reject unknown fields (validate.ts); this does the same for the URL.
+// while believing they got a filtered list: a silently ignored filter over-returns data. Request bodies already reject unknown fields (validate.ts); this does the same for the URL.
 //
 // A route lists the parameters it accepts with @QueryParams('limit', 'cursor'). A route without the decorator
 // accepts NONE. The check runs for every route, so a new endpoint cannot forget it.
