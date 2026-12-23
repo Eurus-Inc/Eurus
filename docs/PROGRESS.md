@@ -2,6 +2,17 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-23 (step 4 conversation store, in review)
+
+Conversation module built ([decision 0014](decisions/0014-conversation-store.md), [spec](../specs/conversation.md)):
+conversations, turns, messages, feedback and per-tenant settings, plus the orchestrator-facing turn engine (begin,
+heartbeat, Stop, finalize). The answer row is the turn lock (one answer being written per conversation), with a 60 s
+lease, takeover and a sweeper; retry records make every turn request safe to repeat. Up to 3 answer variants per turn;
+edit of the last question keeps the earlier version viewable; delete windows of 24 hours, 7, 30 (default) or 90 days
+with an hourly purge and 90-day retention. 15 routes, 6 tables, 6 event contracts, 10 error codes. 222 control tests
+pass; 21 of 21 mutations of the key rules caught. An independent review found 8 problems (a lock-order deadlock,
+two shown variants in a race, missing indexes, retention racing a resumed chat, and others); all fixed with tests. Not built: streaming and the public turn endpoint (step 9).
+
 ## 2026-12-22 (step 3 hardening, in review)
 
 Dataset and outbox hardened ([decision 0013](decisions/0013-dataset-and-outbox-hardening.md)). Fixed four defects:

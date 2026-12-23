@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.conversation.message.created.v1.json",
+  "title": "eurus.conversation.message.created.v1 data",
+  "description": "A message reached its final state: a question when stored, an answer when finalized or abandoned. Ids, statuses and numbers only; never text.",
+  "type": "object",
+  "required": [
+    "conversationId",
+    "turnId",
+    "messageId",
+    "role",
+    "status",
+    "sessionNumber",
+    "questionNumber"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "turnId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "enum": [
+        "user",
+        "assistant"
+      ]
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "failed",
+        "cancelled",
+        "blocked",
+        "retracted"
+      ]
+    },
+    "sessionNumber": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "questionNumber": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "variantIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "answerStatus": {
+      "enum": [
+        "answered",
+        "no_answer",
+        "clarify",
+        "refused",
+        "handoff",
+        "action",
+        "unavailable"
+      ]
+    },
+    "finishReason": {
+      "enum": [
+        "stop",
+        "length",
+        "no_answer",
+        "cancelled",
+        "error",
+        "lease_expired",
+        "blocked",
+        "retracted"
+      ]
+    },
+    "errorCode": {
+      "type": "string",
+      "pattern": "^EUR-[A-Z]+-[0-9]{4}$"
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

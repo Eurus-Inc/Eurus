@@ -75,6 +75,7 @@ export class ProblemFilter implements ExceptionFilter {
           requestId: request.id,
           errors: exception instanceof Problem ? exception.errors : undefined,
           retryAfterSeconds,
+          extensions: exception instanceof Problem ? exception.extensions : undefined,
         }),
       );
   }

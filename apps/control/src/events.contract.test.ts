@@ -62,6 +62,46 @@ test('every event the dataset module publishes matches its contract', async () =
   for (const r of rows) check(r.type, r.data);
 });
 
+test('every event the conversation module publishes matches its contract', async () => {
+  const { uuid7 } = await import('./chassis/ids');
+  const { ConversationSweeper } = await import('./modules/conversation');
+  const t = await kit.createTenant();
+  const sub = uuid7();
+  const token = await t.token(['User'], sub);
+  const admin = await t.token(['OrgAdmin']);
+  const begin = (body: Record<string, unknown>) => kit.call('POST', '/internal/v1/turns/begin', { token, body: { clientRequestId: uuid7(), assistantMessageId: uuid7(), ...body } });
+  const finalize = (id: string, body: Record<string, unknown>) => kit.call('PATCH', `/internal/v1/messages/${id}`, { token, body });
+
+  const first = (await begin({ kind: 'ask', conversationId: 'new', newConversation: { id: uuid7() }, turnId: uuid7(), userMessage: { id: uuid7(), text: 'q1' } })).json;
+  const conv = first.conversationId;
+  await finalize(first.assistantMessage.id, { status: 'failed', text: '', errorCode: 'EUR-API-0503' });
+  const retry = (await begin({ kind: 'regenerate', conversationId: conv, targetMessageId: first.assistantMessage.id })).json;
+  await finalize(retry.assistantMessage.id, { status: 'completed', text: 'a', answerMeta: { usage: { inputTokens: 1, outputTokens: 2 } } });
+  await kit.call('PUT', `/api/v1/feedback/messages/${retry.assistantMessage.id}`, { token, body: { value: 'down', reasonCode: 'other', comment: 'c' } });
+  await kit.call('DELETE', `/api/v1/feedback/messages/${retry.assistantMessage.id}`, { token });
+  const edit = (await begin({ kind: 'edit', conversationId: conv, turnId: uuid7(), userMessage: { id: uuid7(), text: 'q1 again' }, targetMessageId: first.userMessage.id })).json;
+  await kit.call('POST', `/internal/v1/messages/${edit.assistantMessage.id}/request-cancel`, { token });
+  await finalize(edit.assistantMessage.id, { status: 'cancelled', text: 'part' });
+  const abandoned = (await begin({ kind: 'ask', conversationId: conv, turnId: uuid7(), userMessage: { id: uuid7(), text: 'q2' } })).json;
+  await kit.pool.query(`UPDATE "t_${t.orgKey}".messages SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, [abandoned.assistantMessage.id]);
+  await kit.app.get(ConversationSweeper).sweepLeases();
+  await kit.call('PATCH', `/api/v1/conversations/${conv}`, { token, body: { title: 'renamed' } });
+  await kit.call('PUT', '/api/v1/conversation-settings', { token: admin, body: { deleteWindow: '7d', retentionDays: 30 } });
+  await kit.call('DELETE', `/api/v1/conversations/${conv}`, { token });
+  const old = (await kit.call('POST', '/api/v1/conversations', { token, body: {} })).json.id;
+  await kit.pool.query(`UPDATE "t_${t.orgKey}".conversations SET last_activity_at = now() - interval '31 days' WHERE id = $1`, [old]);
+  await kit.app.get(ConversationSweeper).purge();
+
+  const { rows } = await kit.pool.query("SELECT type, data FROM platform.outbox WHERE org_key = $1 AND type LIKE 'eurus.conversation.%'", [t.orgKey]);
+  const types = new Set(rows.map((r) => r.type));
+  for (const kind of ['conversation.created', 'conversation.updated', 'conversation.deleted', 'message.created', 'feedback.submitted', 'settings.updated']) {
+    assert.ok(types.has(`eurus.conversation.${kind}.v1`), `${kind} was published`);
+  }
+  for (const r of rows) check(r.type, r.data);
+  // R13: none of the texts above appears in any event.
+  for (const text of ['q1', 'q2', 'renamed', 'part', '"c"']) assert.ok(!rows.some((r) => JSON.stringify(r.data).includes(text)), `"${text}" leaked into an event`);
+});
+
 test('a payload that breaks a contract is caught (the check is not a no-op)', () => {
   const validate = validators.get('eurus.dataset.document.uploaded.v1')!;
   assert.equal(validate({ datasetId: 'x' }), false);

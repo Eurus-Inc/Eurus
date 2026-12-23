@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.conversation.conversation.deleted.v1.json",
+  "title": "eurus.conversation.conversation.deleted.v1 data",
+  "description": "A conversation was deleted by its owner (hidden now, removed after the tenant's delete window) or removed by retention.",
+  "type": "object",
+  "required": [
+    "conversationId",
+    "reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "enum": [
+        "user",
+        "retention"
+      ]
+    }
+  }
+}

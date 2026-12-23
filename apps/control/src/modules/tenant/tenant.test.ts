@@ -18,7 +18,7 @@ test('a PlatformAdmin creates an organization and its schema', async () => {
   // Provisioning runs every module's migrations: the bookkeeping table plus the tables each module owns.
   // (Only the modules built so far have tables. This list grows with each step.)
   const tables = await kit.pool.query('SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY 1', [`t_${t.orgKey}`]);
-  assert.deepEqual(tables.rows.map((r: { table_name: string }) => r.table_name), ['_migrations', 'datasets', 'documents']);
+  assert.deepEqual(tables.rows.map((r: { table_name: string }) => r.table_name), ['_migrations', 'conversation_settings', 'conversations', 'datasets', 'documents', 'message_feedback', 'messages', 'turn_requests', 'turns']);
 });
 
 test('the response has the contract shape and a UUIDv7 id', async () => {

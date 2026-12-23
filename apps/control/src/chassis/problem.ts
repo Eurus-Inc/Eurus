@@ -19,6 +19,11 @@ export class Problem extends HttpException {
     readonly errors?: { pointer?: string; code: string; message: string }[],
     /** For "try later" answers (503, 429): sent as the Retry-After header and the `retryAfterSeconds` field. */
     readonly retryAfterSeconds?: number,
+    /**
+     * Extra machine-readable members for this kind of problem (RFC 9457 calls them "extension members"), for example
+     * the id of the turn that is blocking a request. Never put secrets or content in them; they go to the client.
+     */
+    readonly extensions?: Record<string, string | number | boolean>,
   ) {
     super(detail, status);
   }
@@ -46,6 +51,9 @@ export const invalid = (detail: string, errors?: Problem['errors']) => new Probl
  */
 export const problemType = (code: string) => `urn:eurus:error:${code}`;
 
+/** Member names of the standard problem body. An extension can never use one of these. */
+const RESERVED_MEMBERS = new Set(['type', 'title', 'status', 'detail', 'instance', 'code', 'requestId', 'errors', 'retryable', 'retryAfterSeconds']);
+
 /** Builds the JSON body of an error response. Used by ProblemFilter and by the few hooks that answer before Nest runs. */
 export function problemBody(p: {
   status: number;
@@ -56,8 +64,13 @@ export function problemBody(p: {
   requestId?: string;
   errors?: Problem['errors'];
   retryAfterSeconds?: number;
+  extensions?: Problem['extensions'];
 }): Record<string, unknown> {
+  // Extension members may not reuse a standard member's name (a `status` extension would silently replace the HTTP
+  // status). Such keys are dropped here, and the extensions are spread first so the standard members always win.
+  const extensions = Object.fromEntries(Object.entries(p.extensions ?? {}).filter(([k]) => !RESERVED_MEMBERS.has(k)));
   return {
+    ...extensions,
     type: problemType(p.code),
     title: p.title,
     status: p.status,
