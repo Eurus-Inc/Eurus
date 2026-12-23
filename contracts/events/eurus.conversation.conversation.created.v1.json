@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.conversation.conversation.created.v1.json",
+  "title": "eurus.conversation.conversation.created.v1 data",
+  "description": "A conversation was created. Published by conversation. Thin: no title, no content.",
+  "type": "object",
+  "required": [
+    "conversationId",
+    "ownerId",
+    "mode",
+    "datasetIds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ownerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "mode": {
+      "enum": [
+        "standard",
+        "quick",
+        "playground"
+      ]
+    },
+    "datasetIds": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  }
+}

@@ -328,7 +328,7 @@ test('on start-up an existing tenant that lacks a module\'s tables is brought up
   const second = await startApp(); // a fresh start of the app
   try {
     const { rows } = await kit.pool.query('SELECT table_name FROM information_schema.tables WHERE table_schema = $1 ORDER BY 1', [`t_${t.orgKey}`]);
-    assert.deepEqual(rows.map((r) => r.table_name), ['_migrations', 'datasets', 'documents']);
+    assert.deepEqual(rows.map((r) => r.table_name), ['_migrations', 'conversation_settings', 'conversations', 'datasets', 'documents', 'message_feedback', 'messages', 'turn_requests', 'turns']);
   } finally {
     await second.close();
   }

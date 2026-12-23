@@ -21,6 +21,10 @@ export const ROLE_GROUPS = {
   members: ['OrgAdmin', 'Admin', 'DatasetAdmin', 'User', 'ExternalUser', 'Builder', 'LiveAgent', 'Auditor'],
   /** People who may change the organisation's knowledge. */
   datasetWriters: ['OrgAdmin', 'Admin', 'DatasetAdmin'],
+  /** People who chat. Every member except Auditor, who reviews but does not use the assistant (step 4, section 9.4). */
+  chatUsers: ['OrgAdmin', 'Admin', 'DatasetAdmin', 'User', 'ExternalUser', 'Builder', 'LiveAgent'],
+  /** People who set organisation-wide policies, such as how long deleted conversations are kept. */
+  tenantAdmins: ['OrgAdmin', 'Admin'],
   /** Operators of the whole platform. */
   platformAdmins: ['PlatformAdmin'],
 } as const satisfies Record<string, readonly Role[]>;
@@ -37,6 +41,13 @@ export const PERMISSIONS = {
   'org.read': { scope: 'tenant', roles: ROLE_GROUPS.members },
   'dataset.read': { scope: 'tenant', roles: ROLE_GROUPS.members },
   'dataset.write': { scope: 'tenant', roles: ROLE_GROUPS.datasetWriters },
+  // Your own conversations only: every query also filters on the caller, so these never open someone else's chat.
+  'conversation.use': { scope: 'tenant', roles: ROLE_GROUPS.chatUsers },
+  // The orchestrator-facing routes (begin, heartbeat, cancel, finalize). In the pilot they are called with the user's
+  // own token (decision D-4x) and must be blocked at the edge; step 9 moves them to a service identity.
+  'conversation.internal': { scope: 'tenant', roles: ROLE_GROUPS.chatUsers },
+  'conversation.settings.read': { scope: 'tenant', roles: ROLE_GROUPS.members },
+  'conversation.settings.write': { scope: 'tenant', roles: ROLE_GROUPS.tenantAdmins },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof PERMISSIONS;

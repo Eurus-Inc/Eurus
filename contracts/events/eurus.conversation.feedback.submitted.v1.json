@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.conversation.feedback.submitted.v1.json",
+  "title": "eurus.conversation.feedback.submitted.v1 data",
+  "description": "Thumbs feedback on an answer was set, changed or withdrawn. The comment is never included.",
+  "type": "object",
+  "required": [
+    "conversationId",
+    "messageId",
+    "value",
+    "reasonCode",
+    "withdrawn"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "conversationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "value": {
+      "enum": [
+        "up",
+        "down",
+        null
+      ]
+    },
+    "reasonCode": {
+      "enum": [
+        "inaccurate",
+        "incomplete",
+        "not_relevant",
+        "outdated",
+        "wrong_citation",
+        "harmful",
+        "other",
+        null
+      ]
+    },
+    "withdrawn": {
+      "type": "boolean"
+    }
+  }
+}

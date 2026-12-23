@@ -193,12 +193,228 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  # ---------------------------------------------------------------- conversation (step 4)
+  # Owner only: every route acts on the caller's own conversations. Anyone else's id, or an unknown id, gives 404
+  # EUR-CHAT-4041 (never 403). Auditor has no access to conversations. Spec: specs/conversation.md.
+  /api/v1/conversations:
+    post:
+      summary: Create an empty conversation
+      description: >-
+        The caller may choose the id (UUIDv7) so a retried create is safe: the same id from the same user returns the
+        existing conversation with 200. A title given here counts as chosen by the user. Unknown dataset ids give 404
+        EUR-DS-4041.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '200': { description: Already created by this user (retried create), content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    get:
+      summary: Your conversations, newest activity first
+      parameters: [ { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/cursor' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationPage' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/conversations/{conversationId}:
+    get:
+      summary: Read one conversation
+      parameters: [ { $ref: '#/components/parameters/conversationId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      summary: Rename (the title then counts as chosen by the user and is never replaced automatically)
+      parameters: [ { $ref: '#/components/parameters/conversationId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], additionalProperties: false, properties: { title: { type: string, minLength: 1, maxLength: 120 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      summary: Delete (hidden at once; removed for good when the tenant's delete window ends)
+      description: >-
+        The removal time is fixed now from the tenant's delete window (24 hours, 7, 30 or 90 days; default 30) and
+        returned as purgeAt. A later change of the window does not move it. An answer still being written is told to
+        stop.
+      parameters: [ { $ref: '#/components/parameters/conversationId' } ]
+      responses:
+        '200':
+          description: Deleted
+          content: { application/json: { schema: { type: object, required: [id, purgeAt], properties: { id: { type: string, format: uuid }, purgeAt: { type: string, format: date-time } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/conversations/{conversationId}/messages:
+    get:
+      summary: History
+      description: >-
+        Questions in order, each with one answer: the selected variant, or the newest one while none is selected
+        (includeVariants=true returns every variant). Questions replaced by an edit are left out; an edited question
+        carries version {no, count}. Each answer carries the caller's own feedback.
+      parameters:
+        - { $ref: '#/components/parameters/conversationId' }
+        - { $ref: '#/components/parameters/limit' }
+        - { $ref: '#/components/parameters/cursor' }
+        - { name: order, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+        - { name: includeVariants, in: query, schema: { type: string, enum: ['true', 'false'], default: 'false' } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MessagePage' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/conversations/{conversationId}/messages/{messageId}:
+    get:
+      summary: Read one message
+      parameters: [ { $ref: '#/components/parameters/conversationId' }, { $ref: '#/components/parameters/messageId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      summary: Show an earlier completed answer instead of the current one
+      parameters: [ { $ref: '#/components/parameters/conversationId' }, { $ref: '#/components/parameters/messageId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [selected], additionalProperties: false, properties: { selected: { const: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: 'EUR-CHAT-4093: not a completed answer of a current question', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
+  /api/v1/conversations/{conversationId}/turns/{turnId}/versions:
+    get:
+      summary: Every version of an edited question, oldest first (earlier versions are read-only)
+      parameters: [ { $ref: '#/components/parameters/conversationId' }, { name: turnId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        turnId: { type: string, format: uuid }
+                        turnNo: { type: integer }
+                        versionNo: { type: integer }
+                        current: { type: boolean }
+                        question: { $ref: '#/components/schemas/Message' }
+                        answers: { type: array, items: { $ref: '#/components/schemas/Message' } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/feedback/reasons:
+    get:
+      summary: Feedback reasons
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: string } } } } } } }
+  /api/v1/feedback/messages/{messageId}:
+    put:
+      summary: Thumbs up or down on a completed answer of a current question (sending again replaces it)
+      parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              additionalProperties: false
+              properties:
+                value: { type: string, enum: [up, down] }
+                reasonCode: { type: string, enum: [inaccurate, incomplete, not_relevant, outdated, wrong_citation, harmful, other] }
+                comment: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Stored }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: 'EUR-CHAT-4093: not a completed answer of a current question', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
+    delete:
+      summary: Withdraw feedback (204 also when there was none)
+      parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      responses:
+        '204': { description: Withdrawn }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/conversation-settings:
+    get:
+      summary: The tenant's conversation settings (every member)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationSettings' } } } }
+    put:
+      summary: Change them (OrgAdmin, Admin). Give at least one field; the rest stay as they are.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                deleteWindow: { type: string, enum: ['24h', '7d', '30d', '90d'] }
+                retentionDays: { type: integer, minimum: 1, maximum: 3650 }
+                maxUserMessageChars: { type: integer, minimum: 100, maximum: 32000 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversationSettings' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  # Orchestrator-facing. PILOT: called with the user's own token (decision D-4x); the /internal/ prefix must be blocked
+  # at the edge. Step 9 moves these to a service identity.
+  /internal/v1/turns/begin:
+    post:
+      summary: Start a turn (ask, regenerate or edit); stores the question and reserves the answer, which is the turn lock
+      description: >-
+        One transaction. clientRequestId makes it safe to retry: the same body replays the first result (200,
+        replayed true) with the current state; a different body gives 422 EUR-API-0422. conversationId "new" creates
+        the conversation in the same step. While an answer is being written in the conversation: 409 EUR-CHAT-4091 with
+        activeTurnId and activeMessageId. An answer whose lease ran out is taken over first (marked failed,
+        EUR-CHAT-5040). Regenerate (which is also Retry) targets an answer of the latest question; at most 3 variants
+        (409 EUR-CHAT-4096). Edit targets the latest question; the old one is kept as an earlier version. 409
+        EUR-CHAT-4093 for any other target, EUR-CHAT-4097 past 500 turns, EUR-CHAT-4092 for a closed conversation.
+        A question longer than the tenant limit gives 400 EUR-CHAT-4002; an empty one 400 EUR-CHAT-4001.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnBegin' } } } }
+      responses:
+        '201': { description: Turn started, content: { application/json: { schema: { $ref: '#/components/schemas/TurnBegun' } } } }
+        '200': { description: Replayed, content: { application/json: { schema: { $ref: '#/components/schemas/TurnBegun' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /internal/v1/messages/{messageId}/heartbeat:
+    post:
+      summary: Renew the 60-second lease (send every 20 s); the reply says whether Stop was requested
+      parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      responses:
+        '200': { description: Renewed, content: { application/json: { schema: { type: object, properties: { messageId: { type: string, format: uuid }, leaseExpiresAt: { type: string, format: date-time }, cancelRequested: { type: boolean } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: 'EUR-CHAT-4095: finished, taken over, or the lease already ran out; stop writing', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
+  /internal/v1/messages/{messageId}/request-cancel:
+    post:
+      summary: Stop. Sets the flag and sends NOTIFY on channel eurus_turn_cancel; an answer already finished is unchanged
+      parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { messageId: { type: string, format: uuid }, status: { type: string }, cancelRequested: { type: boolean } } } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /internal/v1/messages/{messageId}:
+    patch:
+      summary: Finalize an answer, exactly once, while holding its lease
+      description: >-
+        A retried finalize with the same content gives 200 with replayed true; different content, a lost lease or an
+        answer already finished gives 409 EUR-CHAT-4095 and the stored answer is unchanged. A completed answer becomes
+        the selected variant; failed and cancelled ones are kept but left out of history.
+      parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnFinalize' } } } }
+      responses:
+        '200': { description: Finalized, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 components:
   parameters:
     limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
     cursor: { name: cursor, in: query, schema: { type: string } }
     datasetId: { name: datasetId, in: path, required: true, schema: { type: string, format: uuid } }
     documentId: { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+    conversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+    messageId: { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
   securitySchemes:
     bearer:
       type: http
@@ -272,3 +488,134 @@ components:
         limit: { type: integer }
     DatasetPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Dataset' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
     DocumentPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Document' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    ConversationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        datasetIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        mode: { type: string, enum: [standard, quick, playground], default: standard }
+    Conversation:
+      type: object
+      required: [id, title, titleSource, status, mode, datasetIds, turnCount, lastActivityAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: [string, 'null'] }
+        titleSource: { type: string, enum: [auto, user] }
+        status: { type: string, enum: [open, closed] }
+        mode: { type: string, enum: [standard, quick, playground] }
+        datasetIds: { type: array, items: { type: string, format: uuid } }
+        turnCount: { type: integer, description: Turns used so far, edit versions included (limit 500) }
+        lastActivityAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ConversationPage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Conversation' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    Citation:
+      type: object
+      required: [documentId]
+      additionalProperties: false
+      properties:
+        marker: { type: integer, minimum: 1 }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        chunkId: { type: string, maxLength: 200 }
+        title: { type: string, maxLength: 300 }
+        page: { type: integer, minimum: 1 }
+        snippet: { type: string, maxLength: 500 }
+    Message:
+      type: object
+      required: [id, conversationId, turnId, seq, role, status, text, format, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        turnId: { type: string, format: uuid }
+        seq: { type: integer }
+        turnNo: { type: [integer, 'null'] }
+        role: { type: string, enum: [user, assistant] }
+        status: { type: string, enum: [completed, streaming, failed, cancelled, blocked, retracted] }
+        text: { type: string }
+        format: { type: string, enum: [markdown, plain] }
+        answerStatus: { type: [string, 'null'], description: Answers only }
+        finishReason: { type: [string, 'null'], description: 'Answers only: stop, length, no_answer, cancelled, error, lease_expired' }
+        errorCode: { type: [string, 'null'], description: Answers only, when failed }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' }, description: Answers only }
+        variant: { type: object, description: Answers only, properties: { index: { type: integer, minimum: 1, maximum: 3 }, count: { type: [integer, 'null'] }, selected: { type: boolean } } }
+        cancelRequested: { type: boolean, description: Answers only }
+        myFeedback: { type: [object, 'null'], description: Answers only, properties: { value: { type: string, enum: [up, down] }, reasonCode: { type: [string, 'null'] }, comment: { type: [string, 'null'] } } }
+        version: { type: object, description: 'Questions only: the "2 of 2" switcher of an edited question', properties: { no: { type: integer }, count: { type: [integer, 'null'] } } }
+        replayed: { type: boolean, description: Only on the finalize reply }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+    MessagePage: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Message' } }, page: { $ref: '#/components/schemas/PageInfo' } } }
+    ConversationSettings:
+      type: object
+      required: [deleteWindow, retentionDays, maxUserMessageChars]
+      properties:
+        deleteWindow: { type: string, enum: ['24h', '7d', '30d', '90d'], default: '30d' }
+        retentionDays: { type: integer, default: 90 }
+        maxUserMessageChars: { type: integer, default: 4000 }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    TurnBegin:
+      type: object
+      required: [clientRequestId, kind, conversationId, assistantMessageId]
+      additionalProperties: false
+      description: >-
+        ask needs turnId and userMessage (and newConversation when conversationId is "new"); regenerate needs
+        targetMessageId (an answer) and no turnId or userMessage; edit needs targetMessageId (the latest question),
+        turnId and userMessage. All ids are chosen by the caller (UUIDv7) and must be new.
+      properties:
+        clientRequestId: { type: string, format: uuid }
+        kind: { type: string, enum: [ask, regenerate, edit] }
+        conversationId: { oneOf: [ { type: string, format: uuid }, { const: new } ] }
+        newConversation:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string, minLength: 1, maxLength: 120 }
+            datasetIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+            mode: { type: string, enum: [standard, quick, playground] }
+        turnId: { type: string, format: uuid }
+        userMessage: { type: object, required: [id, text], additionalProperties: false, properties: { id: { type: string, format: uuid }, text: { type: string, minLength: 1, maxLength: 32000 } } }
+        assistantMessageId: { type: string, format: uuid }
+        targetMessageId: { type: string, format: uuid }
+    TurnBegun:
+      type: object
+      properties:
+        conversationId: { type: string, format: uuid }
+        turnId: { type: string, format: uuid }
+        turnNo: { type: integer }
+        versionNo: { type: integer }
+        userMessage: { type: [object, 'null'], properties: { id: { type: string, format: uuid }, seq: { type: integer } } }
+        assistantMessage: { type: object, properties: { id: { type: string, format: uuid }, seq: { type: integer }, variantIndex: { type: integer }, status: { type: string }, leaseExpiresAt: { type: [string, 'null'], format: date-time } } }
+        sessionNumber: { type: integer }
+        questionNumber: { type: integer }
+        replayed: { type: boolean }
+    TurnFinalize:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [completed, failed, cancelled] }
+        text: { type: string, maxLength: 64000, default: '' }
+        format: { type: string, enum: [markdown, plain], default: markdown }
+        answerStatus: { type: string, enum: [answered, no_answer, clarify, refused, handoff, action, unavailable] }
+        finishReason: { type: string, description: 'completed: stop (default), length, no_answer; failed: error; cancelled: cancelled' }
+        errorCode: { type: string, pattern: '^EUR-[A-Z]+-[0-9]{4}$', description: Required when failed, not allowed otherwise }
+        citations: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Citation' } }
+        answerMeta:
+          type: object
+          additionalProperties: false
+          description: Stored, never shown to ordinary users, never a prompt or retrieved text. At most 64 KB.
+          properties:
+            modelClass: { type: string, maxLength: 200 }
+            model: { type: string, maxLength: 200 }
+            provider: { type: string, maxLength: 200 }
+            settingsVersion: { type: string, maxLength: 200 }
+            assistantVersion: { type: string, maxLength: 200 }
+            latencyMs: { type: integer, minimum: 0 }
+            firstTokenMs: { type: integer, minimum: 0 }
+            retrievedChunks: { type: integer, minimum: 0 }
+            usage: { type: object, additionalProperties: false, properties: { inputTokens: { type: integer, minimum: 0 }, outputTokens: { type: integer, minimum: 0 } } }

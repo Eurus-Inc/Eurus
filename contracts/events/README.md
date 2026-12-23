@@ -92,3 +92,14 @@ deliveries are never deleted by age. Only one replica runs retention at a time (
 - `eurus.dataset.document.uploaded.v1` carries `attempt`: 1 for a new document, +1 on every retry (a re-upload of a failed document, or the stuck-document sweeper).
 - Ingestion answers with `eurus.ingestion.document.indexed.v1` or `.failed.v1`, carrying the **same** `attempt`.
 - The dataset module applies an answer only if the document is still `indexing` and on that attempt. An `indexed` answer for a deleted document makes the dataset module publish `eurus.dataset.document.deleted.v1` again, so ingestion removes the chunks it has just written.
+
+## Conversation events
+
+Published by the conversation module (step 4). No consumer exists yet; analytics (step 22) and the audit log (step 20) will read them.
+
+- **Thin, never content (rule R13).** No question text, answer text, title or feedback comment ever appears in an event. Every schema sets `additionalProperties: false`, so adding a text field fails the contract test.
+- `eurus.conversation.message.created.v1` fires when a message reaches its **final** state: a question when it is stored, an answer when it is finalized (`completed`, `failed`, `cancelled`) or abandoned (`failed`, `finishReason: lease_expired`, `errorCode: EUR-CHAT-5040`). An answer that is still being written has no event.
+- `eurus.conversation.conversation.deleted.v1` has `reason: user` when the owner deletes (the conversation is hidden at once and removed after the tenant's delete window, with no second event) and `reason: retention` when the retention job removes an inactive one.
+- `eurus.conversation.feedback.submitted.v1` covers set, change and withdraw (`withdrawn: true`, with `value` and `reasonCode` null).
+- `eurus.conversation.settings.updated.v1` lists the changed fields and the new values; `updatedBy` is the admin's user id.
+- The Stop signal is **not** an event: it is a PostgreSQL `NOTIFY` on channel `eurus_turn_cancel` with `{orgKey, conversationId, messageId}`, sent when the Stop request commits. The `cancel_requested_at` column is the record, and the heartbeat reply repeats it, so a listener that misses a NOTIFY still stops within one heartbeat.

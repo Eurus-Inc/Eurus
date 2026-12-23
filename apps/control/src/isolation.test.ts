@@ -27,6 +27,9 @@ interface Probe {
   remove(kit: Kit, t: Tenant, id: string): Promise<number>;
 }
 
+/** The user the conversation probe acts as, in both tenants. */
+const PROBE_USER = '0193a1c2-0000-7000-8000-00000000babe';
+
 /** One entry per module that owns tenant tables. Adding a module with tenant tables means adding its probe here. */
 const PROBES: Record<string, Probe> = {
   dataset: {
@@ -44,6 +47,25 @@ const PROBES: Record<string, Probe> = {
     },
     async remove(kit, t, id) {
       return (await kit.call('DELETE', `/api/v1/datasets/${id}`, { token: await t.token(['DatasetAdmin']) })).status;
+    },
+  },
+  // Conversations belong to one user. The probe uses the SAME user id in both tenants, so it also proves that a
+  // matching subject in another organisation is no key to this one.
+  conversation: {
+    async create(kit, t) {
+      const res = await kit.call('POST', '/api/v1/conversations', { token: await t.token(['User'], PROBE_USER), body: { title: 'Isolation probe' } });
+      assert.equal(res.status, 201);
+      return res.json.id;
+    },
+    async read(kit, t, id) {
+      return (await kit.call('GET', `/api/v1/conversations/${id}`, { token: await t.token(['User'], PROBE_USER) })).status;
+    },
+    async list(kit, t) {
+      const res = await kit.call('GET', '/api/v1/conversations?limit=100', { token: await t.token(['User'], PROBE_USER) });
+      return res.json.items.map((c: { id: string }) => c.id);
+    },
+    async remove(kit, t, id) {
+      return (await kit.call('DELETE', `/api/v1/conversations/${id}`, { token: await t.token(['User'], PROBE_USER) })).status;
     },
   },
 };
