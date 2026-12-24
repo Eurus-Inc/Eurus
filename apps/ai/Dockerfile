@@ -1,5 +1,6 @@
 # Build context: apps/ai.  docker build apps/ai
-FROM python:3.15-slim
+# Python 3.12, as in .python-version and the MBD (§6.0.2). Change it on purpose, never automatically.
+FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 RUN pip install --no-cache-dir uv
