@@ -6,7 +6,7 @@
 |---|---|---|
 | Boundary check, build, tests, lint | `ci` workflow, every pull request | Yes, once added as required checks |
 | Leaked secrets, vulnerable dependencies | `security` workflow, every pull request and weekly | Yes, once added as required checks |
-| Dependency update pull requests | Dependabot, weekly; minor and patch updates merge themselves when green | Same checks apply |
+| Dependency updates | Done by hand when needed; there is no automatic update bot (Dependabot was removed on 2026-12-24) | Same checks apply |
 | Review of the diff against the Eurus rules, with fixes | `pre-pr-review` skill, run locally before each pull request | No (run by the author) |
 
 Branch protection for a solo owner: require a pull request and the status checks, and set required approvals to **0**.

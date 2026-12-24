@@ -2,6 +2,14 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-24 (Dependabot removed)
+
+At the owner's request: `.github/dependabot.yml` and the `dependabot-automerge` workflow are deleted, so no bot opens or
+merges update pull requests any more. The one harmful change it had merged is undone: the AI image is back on Python 3.12
+(it had been moved to 3.15, while `.python-version` and the MBD say 3.12). Its other merged updates (small library
+version bumps) are kept. Dependency updates are now made by hand; the weekly `security` audit still reports known
+vulnerabilities.
+
 ## 2026-12-23 (step 4 conversation store, in review)
 
 Conversation module built ([decision 0014](decisions/0014-conversation-store.md), [spec](../specs/conversation.md)):
@@ -68,7 +76,7 @@ slice is archived as the tag `archive/core-walking-skeleton` and is being re-cut
 - Both back ends start and report their modules on `/healthz/ready`.
 
 **Pipelines and environments**
-- Workflows: `ci`, `release` (images to GHCR, deploy to dev), `deploy` (manual to civic and prod), `security` (secret scan, dependency audit), Dependabot with auto-merge for minor and patch updates.
+- Workflows: `ci`, `release` (images to GHCR, deploy to dev), `deploy` (manual to civic and prod), `security` (secret scan, dependency audit), Dependabot with auto-merge for minor and patch updates (removed 2026-12-24).
 - Environments `dev`, `civic`, `prod` created in GitHub with deployment limited to `main`. No servers yet, so deploys are skipped with a warning.
 - Branch protection rule set on `main`. Pull requests #1 and #2 opened; the first run found and fixed a failing secret-scan step.
 
