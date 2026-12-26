@@ -171,7 +171,7 @@ test('uploading a failed document again retries it', async () => {
   const opts = { token, raw: Buffer.from('retry me'), type: 'text/plain' };
   const first = (await kit.call('POST', `/api/v1/datasets/${id}/documents?name=r.txt`, opts)).json;
   await kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [
-    t.orgKey, 'eurus.ingestion.document.failed.v1', 'x', JSON.stringify({ datasetId: id, documentId: first.documentId, attempt: 1, errorCode: 'EUR-ING-1004', step: 'embed' }),
+    t.orgKey, 'eurus.ingestion.document.failed.v1', `${t.orgKey}/document/x`, JSON.stringify({ datasetId: id, documentId: first.documentId, attempt: 1, errorCode: 'EUR-ING-1004', step: 'embed' }),
   ]);
   await kit.outbox.pollAll();
   assert.equal((await kit.call('GET', `/api/v1/datasets/${id}/documents/${first.documentId}`, { token })).json.status, 'failed');
@@ -208,12 +208,12 @@ test('a poison event is parked at once and does not block later events', async (
     const token = await t.token(['DatasetAdmin']);
     const doc = (await kit.call('POST', `/api/v1/datasets/${id}/documents?name=p.txt`, { token, raw: Buffer.from('p'), type: 'text/plain' })).json;
     const insert = (orgKey: string, type: string, data: object) =>
-      kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [orgKey, type, 'x', JSON.stringify(data)]);
+      kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [orgKey, type, `${orgKey}/document/x`, JSON.stringify(data)]);
     await insert(BAD, 'eurus.ingestion.document.indexed.v1', { datasetId: id, documentId: doc.documentId, attempt: 1 }); // invalid org key: can never succeed
     // A valid tenant but a payload without `attempt`: it breaks the contract, so it is parked too and changes nothing.
     const noAttempt = await kit.pool.query(
       'INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING id',
-      [t.orgKey, 'eurus.ingestion.document.failed.v1', 'x', JSON.stringify({ datasetId: id, documentId: doc.documentId, errorCode: 'EUR-ING-1002', step: 'parse' })],
+      [t.orgKey, 'eurus.ingestion.document.failed.v1', `${t.orgKey}/document/x`, JSON.stringify({ datasetId: id, documentId: doc.documentId, errorCode: 'EUR-ING-1002', step: 'parse' })],
     );
     await kit.outbox.pollAll();
     const malformed = await kit.pool.query("SELECT state FROM platform.outbox_deliveries WHERE consumer = 'dataset' AND event_id = $1", [noAttempt.rows[0].id]);
@@ -228,7 +228,8 @@ test('a poison event is parked at once and does not block later events', async (
     );
     assert.equal(f.rows[0].state, 'parked', 'a permanent error parks at once, without five retries');
     assert.equal(f.rows[0].attempts, 1);
-    assert.match(f.rows[0].last_error, /PermanentError/);
+    // The chassis checks the tenant before any handler runs (decision 0015, D-5i), and says why it parked the event.
+    assert.match(f.rows[0].last_error, /^tenant_mismatch: /);
   } finally {
     await purge();
   }
@@ -354,7 +355,7 @@ test('an event whose org key tries to smuggle SQL is parked and changes nothing'
   const evil = `x"; SET LOCAL search_path TO "t_${t.orgKey}`;
   try {
     await kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [
-      evil, 'eurus.ingestion.document.indexed.v1', 'x', JSON.stringify({ datasetId: id, documentId: doc.documentId, attempt: 1, chunkCount: 9, status: 'indexed' }),
+      evil, 'eurus.ingestion.document.indexed.v1', `${evil}/document/x`, JSON.stringify({ datasetId: id, documentId: doc.documentId, attempt: 1, chunkCount: 9, status: 'indexed' }),
     ]);
     await kit.outbox.pollAll();
     assert.equal((await kit.call('GET', `/api/v1/datasets/${id}/documents/${doc.documentId}`, { token })).json.status, 'indexing');
@@ -373,7 +374,7 @@ const upload = async (t: typeof a, datasetId: string, name: string, body: Buffer
     type,
   });
 const result = (orgKey: string, type: string, data: object) =>
-  kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [orgKey, type, 'x', JSON.stringify(data)]);
+  kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [orgKey, type, `${orgKey}/document/x`, JSON.stringify(data)]);
 
 test('a delete whose file removal fails still answers 204: the document is gone (A1)', async () => {
   const t = await kit.createTenant();

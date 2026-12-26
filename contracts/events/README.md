@@ -1,7 +1,8 @@
 # Events and the outbox protocol
 
 Modules talk to each other through **events** written to the PostgreSQL outbox. This page is the contract both apps
-follow: the TypeScript control plane (`apps/control/src/chassis/outbox.ts`) and, from step 5, the Python AI plane.
+follow: the TypeScript control plane (`apps/control/src/chassis/outbox.ts`) and the Python AI plane
+(`apps/ai/eurus_ai/chassis/outbox.py`).
 Two implementations must behave the same, so the rules are written here once (decision D-3h, review item B4).
 
 ## The event
@@ -18,7 +19,7 @@ Two implementations must behave the same, so the rules are written here once (de
 |---|---|
 | `outbox(id uuid, org_key text, type text, subject text, data jsonb, created_at)` | One row per event. Written by the producer **in the same transaction as the change it describes**. `id` is a UUIDv7. |
 | `outbox_consumers(name text pk, types text[], updated_at)` | Every consumer and the types it reads. A consumer upserts its row when it starts. Retention uses it. |
-| `outbox_deliveries(consumer, event_id, state, attempts, available_at, last_error, created_at, applied_at)` | One row per (consumer, event): the delivery state machine below. Primary key `(consumer, event_id)`. |
+| `outbox_deliveries(consumer, event_id, state, attempts, available_at, last_error, created_at, applied_at, claim_token, claimed_by, claimed_at)` | One row per (consumer, event): the delivery state machine below. Primary key `(consumer, event_id)`. The last three columns are used only by the lease path. |
 
 `inbox` and `outbox_failures` are the first version of delivery tracking. They are no longer written, and will be
 dropped later.
@@ -73,8 +74,81 @@ Run it inside the same transaction as your own change. If that transaction rolls
 5. **Handlers must be safe to run again.** A crash after the effect but before COMMIT rolls both back, so the event is
    simply retried. A handler that calls an outside system (a model, a vector store) must make that call idempotent,
    for example with deterministic chunk ids.
-6. **Check the tenant.** `org_key` goes into SQL as a schema name. Validate it (`^[a-z0-9]{3,32}$`) before use; an
-   invalid one is a permanent error.
+6. **Check the tenant before the handler runs (decision 0015, D-5i).** `org_key` goes into SQL as a schema name, so it
+   must match `^[a-z0-9]{3,32}$`, and the `subject` must start with `<org_key>/`. Anything else is parked at once with
+   `last_error` starting `tenant_mismatch`, without calling the handler: a bug or a forged row must never act on another
+   tenant. Publishers check the same rule before they write. The handler takes the tenant only from `org_key`, never
+   from `data`.
+
+## Long handlers: the lease path (decision 0015, D-5d)
+
+The one-transaction path above holds a transaction and a row lock while the handler runs. That is right for a handler
+of a few milliseconds and impossible for one that waits minutes on a parser or a model: our
+`idle_in_transaction_session_timeout` (30 s) ends the session. A consumer whose handler waits on anything outside the
+database uses the lease path instead. Only the AI plane implements it; a consumer uses one path or the other, never both.
+
+A leased delivery is still a `pending` row. Its `available_at` is in the future and its `claim_token` is set, so every
+claim query (`available_at <= now()`) skips it until the lease runs out. No new state exists.
+
+1. **Claim** (short transaction). Attempts are counted here, so a worker that crashes on an event every time still
+   reaches the cap:
+   ```sql
+   UPDATE platform.outbox_deliveries d
+      SET available_at = now() + make_interval(secs => $lease),   -- 60 s by default
+          claim_token = $token, claimed_by = $worker, claimed_at = now(), attempts = d.attempts + 1
+    WHERE (d.consumer, d.event_id) = (
+            SELECT consumer, event_id FROM platform.outbox_deliveries
+             WHERE consumer = $name AND state = 'pending' AND available_at <= now()
+             ORDER BY available_at, event_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+   RETURNING d.event_id, d.attempts;
+   ```
+   If the returned `attempts` is above 5, the five claims before it never settled (each one crashed or hung the
+   worker): park it with `last_error = 'crashed or timed out 5 times'` instead of running it again.
+2. **Check the tenant** (rule 6), then run the handler with **no transaction open**.
+3. **Heartbeat** every lease ÷ 3 (20 s), outside any transaction:
+   ```sql
+   UPDATE platform.outbox_deliveries SET available_at = now() + make_interval(secs => $lease)
+    WHERE consumer = $name AND event_id = $id AND claim_token = $token AND state = 'pending';
+   ```
+   0 rows means the lease is lost (it ran out and someone else claimed it, or an operator parked it): stop the work.
+4. **Apply** (short transaction, together with the handler's own writes and any events it publishes):
+   ```sql
+   BEGIN;
+   SELECT 1 FROM platform.outbox_deliveries
+    WHERE consumer = $name AND event_id = $id AND claim_token = $token AND state = 'pending' FOR UPDATE;
+   -- no row: the lease is lost. ROLLBACK and discard the result.
+   -- the handler's writes, in the tenant's schema
+   UPDATE platform.outbox_deliveries SET state = 'applied', applied_at = now(), last_error = NULL, claim_token = NULL
+    WHERE consumer = $name AND event_id = $id AND claim_token = $token;
+   COMMIT;
+   ```
+5. **Fail** (short transaction). The attempt was already counted at claim, so the back-off is the same ladder as above:
+   ```sql
+   UPDATE platform.outbox_deliveries
+      SET last_error = $error, claim_token = NULL,
+          available_at = now() + make_interval(secs => LEAST(300, 4 * power(2, LEAST(attempts - 1, 8)))),
+          state = CASE WHEN $permanent OR attempts >= 5 THEN 'parked' ELSE 'pending' END
+    WHERE consumer = $name AND event_id = $id AND claim_token = $token AND state = 'pending';
+   ```
+6. **Run limit.** A handler that runs longer than its consumer's limit (10 minutes by default) is cancelled and counted
+   as a failure.
+7. **Shutdown.** A worker that stops while a handler runs hands the delivery back at once: `attempts - 1`,
+   `claim_token = NULL`, `available_at = now()`, still only `WHERE claim_token = $token`. Stopping a worker is not the
+   event's fault, so rolling deploys during long runs never park an event.
+
+**A tenant that cannot be served right now** (the AI plane checks this before every handler and again inside the apply
+transaction): its organisation is disabled, or its AI tables are not migrated yet. The delivery then waits 60 s and
+tries again **without using an attempt** (the lease path gives back the attempt its claim counted), so an organisation
+disabled for a week never has its events parked. Nothing is applied to a disabled organisation.
+
+Because only the holder of the current claim token can apply, a worker that stalls, loses its lease and wakes up later
+finds 0 rows and writes nothing; the new holder's result is the only one that commits. Handlers must still be safe to
+run again (rule 5): a takeover repeats the computation.
+
+## Conformance cases
+
+`contracts/conformance/outbox.json` describes the protocol as steps and expected states. The control plane's tests run
+the cases for the one-transaction path; the AI plane's tests run every case. A change to this page needs a matching case.
 
 ## Parked deliveries
 

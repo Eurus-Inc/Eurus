@@ -44,6 +44,9 @@ export class Db implements OnApplicationShutdown {
       // a runaway statement is cancelled, and a transaction left open (a bug, or a crashed request) is ended.
       statement_timeout: config.db.statementTimeoutMs,
       idle_in_transaction_session_timeout: config.db.idleInTransactionTimeoutMs,
+      // A statement never waits longer than this behind someone else's lock (decision 0015, D-5m); see problem.filter.ts
+      // for the 503 the caller gets.
+      lock_timeout: config.db.lockTimeoutMs,
       // Shown in pg_stat_activity, so an operator can tell this app's connections from everyone else's.
       application_name: 'eurus-control',
     });

@@ -31,9 +31,12 @@ test('log lines are JSON with the request context, and only allow-listed fields'
     log.emit('info', 'http', 'request finished', fields);
   });
   const line = JSON.parse(out[0]);
-  assert.equal(line.requestId, 'req-00000002');
-  assert.equal(line.userId, 'u1');
-  assert.equal(line.orgKey, 'acme');
+  // The MBD field names (§5.9.10), the same in the AI plane (decision 0015, D-5n).
+  assert.equal(line.request_id, 'req-00000002');
+  assert.equal(line.user_id, 'u1');
+  assert.equal(line.tenant, 'acme');
+  assert.equal(line.service, 'eurus-control');
+  for (const k of ['timestamp', 'level', 'version', 'env', 'region', 'msg']) assert.ok(k in line, `${k} is on every line`);
   assert.equal(line.method, 'GET');
   assert.equal(line.status, 200);
   assert.ok(!('password' in line) && !('body' in line), 'unknown fields are dropped');

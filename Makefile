@@ -1,4 +1,4 @@
-.PHONY: install build test check deps-up deps-down vm-up vm-down control ai web
+.PHONY: install build test check deps-up deps-down vm-up vm-down control ai ai-worker web
 
 install:
 	npm install
@@ -38,7 +38,10 @@ control:
 	npm run dev --workspace apps/control
 
 ai:
-	cd apps/ai && uv run uvicorn eurus_ai.main:app --reload --port 8090
+	cd apps/ai && EURUS_DEV_DEFAULTS=1 uv run python -m eurus_ai
+
+ai-worker:
+	cd apps/ai && EURUS_DEV_DEFAULTS=1 EURUS_AI_ROLE=worker uv run python -m eurus_ai
 
 web:
 	npm run dev --workspace apps/web

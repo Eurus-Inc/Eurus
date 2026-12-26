@@ -1,0 +1,16 @@
+{
+  "description": "X-Request-Id: a caller's value is kept only if it is 8-128 characters of letters, digits and . _ : -; anything else is replaced by a new UUIDv7. The answer always carries the header, and error bodies repeat it as requestId.",
+  "cases": [
+    { "name": "no header", "header": null, "kept": false },
+    { "name": "a UUID", "header": "0193a1c2-7d3e-7f00-8a00-000000000001", "kept": true },
+    { "name": "letters, digits and the allowed punctuation", "header": "gw.req_42:abc-DEF", "kept": true },
+    { "name": "exactly 8 characters", "header": "abcdefgh", "kept": true },
+    { "name": "exactly 128 characters", "header": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kept": true },
+    { "name": "7 characters is too short", "header": "abcdefg", "kept": false },
+    { "name": "129 characters is too long", "header": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kept": false },
+    { "name": "a space", "header": "abc defgh", "kept": false },
+    { "name": "a slash", "header": "abc/defgh", "kept": false },
+    { "name": "a quote", "header": "abc\"defgh", "kept": false },
+    { "name": "non-ASCII letters", "header": "abcdéfghi", "kept": false }
+  ]
+}

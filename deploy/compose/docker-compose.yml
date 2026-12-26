@@ -84,6 +84,8 @@ services:
     build: ../../apps/ai
     environment:
       EURUS_AI_ROLE: api
+      # Local stack only: the AI plane refuses laptop defaults unless told it is a developer machine (settings.py).
+      EURUS_DEV_DEFAULTS: "1"
       EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:eurus@postgres:5432/eurus
       EURUS_PLATFORM_REDIS_URL: redis://redis:6379/0
       EURUS_PLATFORM_NEO4J_URL: bolt://neo4j:7687
@@ -96,6 +98,8 @@ services:
     build: ../../apps/ai
     environment:
       EURUS_AI_ROLE: worker
+      # Local stack only: the AI plane refuses laptop defaults unless told it is a developer machine (settings.py).
+      EURUS_DEV_DEFAULTS: "1"
       EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:eurus@postgres:5432/eurus
       EURUS_PLATFORM_REDIS_URL: redis://redis:6379/0
       EURUS_PLATFORM_NEO4J_URL: bolt://neo4j:7687

@@ -27,3 +27,5 @@ Per-module extracts are in [`../specs`](../specs).
 | [0011](decisions/0011-token-validation-hardening.md) | Token validation hardening after the reference-repo review |
 | [0012](decisions/0012-system-context-and-service-identities.md) | System context and service identities (design now, code at step 7) |
 | [0013](decisions/0013-dataset-and-outbox-hardening.md) | Dataset and outbox hardening after the reference-repo review |
+| [0014](decisions/0014-conversation-store.md) | Conversation store: lock and retry records in PostgreSQL, delete windows, kept edits |
+| [0015](decisions/0015-ai-chassis.md) | AI plane chassis: async Python, a lease for long event handlers, shared conformance tests |

@@ -15,7 +15,8 @@ const registry: Record<string, string> = JSON.parse(readFileSync(join(repo, 'con
 const codes = Object.keys(registry);
 
 /** Domain codes below 1000 that predate the rule, each with the decision that keeps it. */
-const GRANDFATHERED = new Set(['EUR-ORG-0409']); // open decision D8: keep EUR-ORG-0409
+// EUR-ORG-0409: open decision D8. EUR-ORG-0403: the MBD (§5.9.1) names this code for a disabled organisation (0015).
+const GRANDFATHERED = new Set(['EUR-ORG-0409', 'EUR-ORG-0403']);
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {

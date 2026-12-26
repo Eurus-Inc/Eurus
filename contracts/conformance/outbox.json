@@ -1,0 +1,184 @@
+{
+  "description": "The outbox delivery protocol (contracts/events/README.md) as steps on ONE event and ONE consumer. The control plane runs the cases whose `paths` include \"short\"; the AI plane runs every case on every path it lists.",
+  "steps": {
+    "insert_event": "Write one event row straight into platform.outbox (as a buggy or forged producer could). `orgKey` and `subject` may use $orgKey (a real active tenant) and $otherOrgKey (a second real tenant).",
+    "run": "One full consumer pass with the given `handler`: ok (writes one effect row in the delivery's transaction), fail (writes an effect row, then raises a transient error), permanent (raises the permanent error). On the lease path a pass is claim, then handle, then apply or fail.",
+    "make_due": "Set the delivery's available_at to now (the back-off has passed).",
+    "lease_externally": "Make the delivery look leased by a lease-path worker: a claim token and available_at 60 s in the future.",
+    "claim": "Lease path only: worker `worker` claims. `expect` is claimed, none (nothing claimable) or parked (the claim found the cap reached and parked it).",
+    "heartbeat": "Lease path only: worker `worker` extends its lease. `expect` is ok or lost.",
+    "apply": "Lease path only: worker `worker` applies (writes one effect row, then marks applied). `expect` is committed or discarded.",
+    "fail": "Lease path only: worker `worker` records a transient failure.",
+    "expire_lease": "Lease path only: the current lease runs out (available_at set to now).",
+    "park_by_operator": "Set the delivery to parked, as an operator could while a worker holds it.",
+    "expect": "Check the delivery and the effects. lastErrorStartsWith and lastErrorContains check last_error. A number given as {\"short\": n, \"lease\": m} differs by path. backoffSeconds is checked within -2/+1 s; leaseSeconds likewise."
+  },
+  "cases": [
+    {
+      "name": "a delivery is applied once, and its effect commits with it",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "applied", "attempts": { "short": 0, "lease": 1 }, "effects": 1, "handlerCalls": 1, "lastError": null },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "applied", "effects": 1, "handlerCalls": 1 }
+      ]
+    },
+    {
+      "name": "transient failures back off on the ladder and park after 5 attempts; failed effects never commit",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "run", "handler": "fail" },
+        { "do": "expect", "state": "pending", "attempts": 1, "backoffSeconds": 4, "effects": 0, "lastErrorContains": "transient failure" },
+        { "do": "make_due" },
+        { "do": "run", "handler": "fail" },
+        { "do": "expect", "state": "pending", "attempts": 2, "backoffSeconds": 8 },
+        { "do": "make_due" },
+        { "do": "run", "handler": "fail" },
+        { "do": "expect", "state": "pending", "attempts": 3, "backoffSeconds": 16 },
+        { "do": "make_due" },
+        { "do": "run", "handler": "fail" },
+        { "do": "expect", "state": "pending", "attempts": 4, "backoffSeconds": 32 },
+        { "do": "make_due" },
+        { "do": "run", "handler": "fail" },
+        { "do": "expect", "state": "parked", "attempts": 5, "effects": 0, "handlerCalls": 5 }
+      ]
+    },
+    {
+      "name": "a failure followed by a success applies once and clears the error",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "run", "handler": "fail" },
+        { "do": "make_due" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "applied", "effects": 1, "lastError": null, "handlerCalls": 2 }
+      ]
+    },
+    {
+      "name": "a permanent error parks at once",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "run", "handler": "permanent" },
+        { "do": "expect", "state": "parked", "attempts": 1, "effects": 0 }
+      ]
+    },
+    {
+      "name": "a subject naming another tenant is parked at once, without calling the handler",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$otherOrgKey/document/1" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "parked", "attempts": 1, "effects": 0, "handlerCalls": 0, "lastErrorStartsWith": "tenant_mismatch" }
+      ]
+    },
+    {
+      "name": "a subject that only starts with the org key's letters is a mismatch too",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKeyx/document/1" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "parked", "handlerCalls": 0, "lastErrorStartsWith": "tenant_mismatch" }
+      ]
+    },
+    {
+      "name": "an invalid org key is parked at once, without calling the handler",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "Bad Key", "subject": "Bad Key/document/1" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "parked", "attempts": 1, "handlerCalls": 0, "lastErrorStartsWith": "tenant_mismatch" }
+      ]
+    },
+    {
+      "name": "a leased delivery is invisible to every claim until its lease runs out",
+      "paths": ["short", "lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "lease_externally" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "pending", "handlerCalls": 0, "effects": 0 },
+        { "do": "make_due" },
+        { "do": "run", "handler": "ok" },
+        { "do": "expect", "state": "applied", "handlerCalls": 1, "effects": 1 }
+      ]
+    },
+    {
+      "name": "claim, heartbeat, apply",
+      "paths": ["lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expect", "state": "pending", "attempts": 1, "leaseSeconds": 60, "claimedBy": "A" },
+        { "do": "claim", "worker": "B", "expect": "none" },
+        { "do": "heartbeat", "worker": "A", "expect": "ok" },
+        { "do": "apply", "worker": "A", "expect": "committed" },
+        { "do": "expect", "state": "applied", "attempts": 1, "effects": 1, "claimToken": null }
+      ]
+    },
+    {
+      "name": "a worker that lost its lease writes nothing; the new holder's result is the only one",
+      "paths": ["lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "B", "expect": "claimed" },
+        { "do": "heartbeat", "worker": "A", "expect": "lost" },
+        { "do": "apply", "worker": "A", "expect": "discarded" },
+        { "do": "fail", "worker": "A" },
+        { "do": "expect", "state": "pending", "attempts": 2, "effects": 0, "claimedBy": "B" },
+        { "do": "apply", "worker": "B", "expect": "committed" },
+        { "do": "expect", "state": "applied", "attempts": 2, "effects": 1 }
+      ]
+    },
+    {
+      "name": "an event that crashes the worker every time is parked at its sixth claim",
+      "paths": ["lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "expire_lease" },
+        { "do": "claim", "worker": "A", "expect": "parked" },
+        { "do": "expect", "state": "parked", "attempts": 6, "effects": 0, "lastErrorStartsWith": "crashed or timed out 5 times", "claimToken": null }
+      ]
+    },
+    {
+      "name": "a failure on the lease path uses the same back-off ladder and releases the claim",
+      "paths": ["lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "fail", "worker": "A" },
+        { "do": "expect", "state": "pending", "attempts": 1, "backoffSeconds": 4, "claimToken": null },
+        { "do": "make_due" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "fail", "worker": "A" },
+        { "do": "expect", "state": "pending", "attempts": 2, "backoffSeconds": 8 }
+      ]
+    },
+    {
+      "name": "an operator who parks a delivery stops the running worker at its next heartbeat",
+      "paths": ["lease"],
+      "steps": [
+        { "do": "insert_event", "orgKey": "$orgKey", "subject": "$orgKey/document/1" },
+        { "do": "claim", "worker": "A", "expect": "claimed" },
+        { "do": "park_by_operator" },
+        { "do": "heartbeat", "worker": "A", "expect": "lost" },
+        { "do": "apply", "worker": "A", "expect": "discarded" },
+        { "do": "expect", "state": "parked", "effects": 0 }
+      ]
+    }
+  ]
+}

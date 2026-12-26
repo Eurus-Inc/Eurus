@@ -24,4 +24,10 @@ MODULES = [
     connectorhub,
 ]
 
-__all__ = ["MODULES"]
+
+def registered_consumers() -> list:
+    """Every outbox consumer the modules declare (a module lists its own in `consumers`). None exist in step 5."""
+    return [c for m in MODULES for c in getattr(m, "consumers", ())]
+
+
+__all__ = ["MODULES", "registered_consumers"]

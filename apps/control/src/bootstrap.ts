@@ -24,7 +24,12 @@ export function createAdapter(config: Pick<Config, 'trustedProxies'>): FastifyAd
  */
 export function configureApp(app: NestFastifyApplication): void {
   const config = app.get<Config>(CONFIG);
-  const logger = new AppLogger(config.logLevel);
+  const logger = new AppLogger(config.logLevel, undefined, {
+    service: 'eurus-control',
+    version: config.version,
+    env: config.environment,
+    region: config.region,
+  });
   app.useLogger(logger);
   app.useGlobalFilters(new ProblemFilter());
   const fastify = app.getHttpAdapter().getInstance();
@@ -63,7 +68,7 @@ export function configureApp(app: NestFastifyApplication): void {
           method: req.method,
           path,
           status: reply.statusCode,
-          durationMs: Math.round(reply.elapsedTime),
+          duration_ms: Math.round(reply.elapsedTime),
           ip: req.ip,
         }),
       );

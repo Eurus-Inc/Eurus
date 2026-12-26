@@ -41,7 +41,7 @@ test('every event the dataset module publishes matches its contract', async () =
   const up = (name: string, body: string) => kit.call('POST', `/api/v1/datasets/${ds}/documents?name=${name}`, { token, raw: Buffer.from(body), type: 'text/plain' });
   const ingestion = async (type: string, data: Record<string, unknown>) => {
     check(type, data); // what we pretend ingestion sends must itself be valid
-    await kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [t.orgKey, type, 'x', JSON.stringify(data)]);
+    await kit.pool.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES (gen_random_uuid(), $1, $2, $3, $4)', [t.orgKey, type, `${t.orgKey}/document/x`, JSON.stringify(data)]);
   };
 
   const one = (await up('one.txt', 'one')).json;

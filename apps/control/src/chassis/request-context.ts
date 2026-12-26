@@ -47,30 +47,44 @@ const RANK: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 4
 /**
  * The app's logger. It writes one JSON object per line, which log tools can search by field.
  *
- * The fields are a FIXED list (an allow-list): time, level, scope, msg, plus
- * requestId, userId and orgKey from the request context, plus `fields` the caller passes from ALLOWED_FIELDS only.
- * An unknown field is dropped. This stops a typo or a careless `{ ...req.body }` from putting secrets or personal
- * data into the logs.
+ * The field names follow the MBD (§5.9.10) and are the same in the AI plane (decision 0015, D-5n), so one log query
+ * works for both apps: timestamp, level, service, version, env, region, scope, msg, plus request_id, tenant (the org
+ * key, never a name) and user_id from the request context, plus `fields` the caller passes from ALLOWED_FIELDS only.
+ * trace_id and span_id are added when tracing (OpenTelemetry) lands.
+ *
+ * The fields are a FIXED list (an allow-list). An unknown field is dropped. This stops a typo or a careless
+ * `{ ...req.body }` from putting secrets or personal data into the logs.
  */
-export const ALLOWED_FIELDS = ['method', 'path', 'status', 'durationMs', 'ip', 'module', 'tenantsFailed', 'eventId', 'consumer'] as const;
+export const ALLOWED_FIELDS = ['method', 'path', 'status', 'duration_ms', 'ip', 'module', 'tenants_failed', 'event_id', 'consumer'] as const;
 export type LogFields = Partial<Record<(typeof ALLOWED_FIELDS)[number], string | number>>;
+
+/** Who is writing: stamped on every line so logs from several apps and environments can share one store. */
+export interface LogSource {
+  service: string;
+  version: string;
+  env: string;
+  region: string;
+}
+
+const DEFAULT_SOURCE: LogSource = { service: 'eurus-control', version: '0.0.0', env: 'dev', region: 'local' };
 
 export class AppLogger implements LoggerService {
   constructor(
     private readonly minLevel: LogLevel = 'info',
     /** Where lines go. Tests pass their own to capture output. */
     private readonly write: (line: string) => void = (line) => process.stdout.write(line + '\n'),
+    private readonly source: LogSource = DEFAULT_SOURCE,
   ) {}
 
   /** Writes one line if `level` is at or above the minimum. */
   emit(level: LogLevel, scope: string | undefined, msg: string, fields: LogFields = {}): void {
     if (RANK[level] < RANK[this.minLevel]) return;
     const ctx = currentRequest();
-    const line: Record<string, unknown> = { time: new Date().toISOString(), level, scope, msg };
+    const line: Record<string, unknown> = { timestamp: new Date().toISOString(), level, ...this.source, scope, msg };
     if (ctx) {
-      line.requestId = ctx.requestId;
-      if (ctx.userId) line.userId = ctx.userId;
-      if (ctx.orgKey) line.orgKey = ctx.orgKey;
+      line.request_id = ctx.requestId;
+      if (ctx.orgKey) line.tenant = ctx.orgKey;
+      if (ctx.userId) line.user_id = ctx.userId;
     }
     for (const key of ALLOWED_FIELDS) if (fields[key] !== undefined) line[key] = fields[key];
     this.write(JSON.stringify(line));
