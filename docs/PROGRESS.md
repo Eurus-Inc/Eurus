@@ -2,6 +2,25 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-26 (step 5 AI plane chassis, in review)
+
+The Python foundation of the AI plane is built ([decision 0015](decisions/0015-ai-chassis.md)): strict settings, JSON
+logs with the MBD field names, problem+json errors, a database layer with two pools (transactions; session locks and
+`LISTEN`) and tenant pinning, a resilient key cache and token checks, permissions, the outbox (publish, a short path
+and a new **lease path** for long handlers), per-tenant migrations, a shared HTTP client, thread and process pools,
+health and graceful shutdown, and three roles from one image (`api`, `worker`, `migrate`) started without a shell.
+One protected route (`GET /api/v1/ai/context`) proves the token check and tenant pinning end to end; no AI features.
+Shared rules are now data in `contracts/conformance/` (tokens, request ids, error bodies, the outbox protocol) and
+both apps run them. The control plane changed in small, contract-level ways: three lease columns on
+`platform.outbox_deliveries`, 403 `EUR-ORG-0403` for a disabled organisation (was 401), an event tenant check at
+publish and before every handler, `lock_timeout` 3 s with a 503 answer, MBD log field names and refused tokens at
+info. Supply chain: Python base image pinned by digest, all GitHub actions pinned by SHA, `uv lock --check` in CI,
+releases younger than 7 days refused by `uv`, read-only root file system and an `ai-migrate` job in the deploy stack.
+277 control tests and 149 AI tests pass (the Python suite now runs against PostgreSQL in CI); 30 of 30 mutations of
+the lease, tenant and token rules caught. An independent review found 12 problems (a header that crashed the api with
+a bare 500, the worker not migrating a new tenant first, a disabled tenant's events parked after a minute, and
+others); all fixed with tests.
+
 ## 2026-12-24 (Dependabot removed)
 
 At the owner's request: `.github/dependabot.yml` and the `dependabot-automerge` workflow are deleted, so no bot opens or

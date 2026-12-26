@@ -13,6 +13,8 @@ servers:
 # A query parameter a route does not list below is refused with 400 (EUR-API-0400, error code `unknown_parameter`).
 # 401 means the token is at fault (same text for every case). 503 with a Retry-After header (and `retryable`,
 # `retryAfterSeconds` in the body) means we could not check it right now: retry, do not sign in again.
+# 403 EUR-ORG-0403 means the token is good but its organization is disabled (decision 0015, D-5p): signing in again
+# cannot help. 403 EUR-API-0403 means the caller's role does not allow the route's action.
 security:
   - bearer: []
 paths:

@@ -22,13 +22,18 @@ Raise it to 1 when a second person joins.
 | `prod` | Production | Manually, by choosing an image tag, after reviewer approval |
 
 Each environment is one host running the stack in `deploy/compose/docker-compose.deploy.yml`:
-web (Caddy), control, ai-api, ai-worker, PostgreSQL, Neo4j, Redis and MinIO.
+web (Caddy), control, ai-migrate, ai-api, ai-worker, PostgreSQL, Neo4j, Redis and MinIO.
+
+`ai-migrate` is the AI plane's migrate job (decision 0015): it applies the AI tables of every tenant and exits.
+`ai-api` and `ai-worker` start only after it succeeded. The AI containers run with a read-only root file system, as
+user 10001, from an image whose Python base is pinned by digest. `ai-api` needs the same `EURUS_PLATFORM_OIDC_ISSUER`
+and `EURUS_PLATFORM_OIDC_JWKS_URL` as the control plane.
 
 ## Pipelines
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci` | Every pull request | Boundary check, build, tests (Node and Python) |
+| `ci` | Every pull request | Boundary check, build, tests (Node and Python, both against PostgreSQL), lock-file check, the shared conformance cases |
 | `release` | Push to `main` | Runs `ci`, builds the three images once, pushes them to the GitHub container registry tagged with the commit SHA, deploys to `dev` |
 | `deploy` | Manual, or called by `release` | Deploys one image tag to one environment and checks `/healthz/ready` |
 

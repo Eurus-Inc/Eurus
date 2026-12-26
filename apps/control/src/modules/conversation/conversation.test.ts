@@ -511,7 +511,8 @@ test('delete windows: an admin picks 24 hours, 7, 30 or 90 days; a change applie
   const first = await newChat(u.token);
   const del1 = await kit.call('DELETE', `/api/v1/conversations/${first.conversationId}`, { token: u.token });
   const hours = (Date.parse(del1.json.purgeAt) - Date.now()) / 3_600_000;
-  assert.ok(hours > 23.9 && hours <= 24, `24-hour window (got ${hours})`);
+  // The removal date is the DATABASE's now() + 24 h; its clock can run a little ahead of this process's, hence 24.01.
+  assert.ok(hours > 23.9 && hours <= 24.01, `24-hour window (got ${hours})`);
 
   await put({ deleteWindow: '90d' });
   const { rows } = await kit.pool.query(`SELECT purge_at FROM ${schema(t)}.conversations WHERE id = $1`, [first.conversationId]);

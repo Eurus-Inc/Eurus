@@ -38,12 +38,24 @@ function serverClientError(e: unknown): { status: number; message: string } | un
   return undefined;
 }
 
+/**
+ * PostgreSQL's "could not get a lock within lock_timeout" (SQLSTATE 55P03, decision 0015, D-5m). The request was fine;
+ * the row it needed was busy for longer than 3 s. That is "try again shortly" (503 with Retry-After), not a bug (500).
+ */
+export function lockTimeout(e: unknown): Problem | undefined {
+  if ((e as { code?: unknown })?.code !== '55P03') return undefined;
+  return new Problem(503, 'EUR-API-0503', 'The data is busy right now; try again shortly', undefined, 1);
+}
+
 /** Catches every error in the app and answers in the standard RFC 9457 "problem+json" format. */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
   private readonly log = new Logger('ProblemFilter');
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(caught: unknown, host: ArgumentsHost): void {
+    const busy = lockTimeout(caught);
+    if (busy) this.log.warn('a statement gave up waiting for a lock (lock_timeout); answered 503');
+    const exception: unknown = busy ?? caught;
     const http = host.switchToHttp();
     const reply = http.getResponse();
     const request = http.getRequest();

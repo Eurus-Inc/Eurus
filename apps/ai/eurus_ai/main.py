@@ -1,32 +1,58 @@
-"""API role of the AI plane. Run: uvicorn eurus_ai.main:app"""
+"""The api role of the AI plane: a FastAPI app on one Uvicorn worker (MBD §6.0.2). Started by `python -m eurus_ai`.
+
+create_app() builds the app around one Chassis (chassis/runtime.py). Tests build their own with test settings. Every
+route must be public or name a permission; start-up refuses to run otherwise (fail closed).
+"""
+
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from eurus_ai.chassis.auth import unguarded_routes
 from eurus_ai.chassis.errors import install_error_handlers
-from eurus_ai.modules import MODULES
+from eurus_ai.chassis.health import ReadinessProbe
+from eurus_ai.chassis.health import router as health_router
+from eurus_ai.chassis.middleware import RequestMiddleware
+from eurus_ai.chassis.probe import router as probe_router
+from eurus_ai.chassis.runtime import Chassis, build_chassis
+from eurus_ai.chassis.settings import Settings, get_settings
+from eurus_ai.modules import MODULES, registered_consumers
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="eurus-ai", version="0.0.0")
+def create_app(settings: Settings | None = None, chassis: Chassis | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    chassis = chassis or build_chassis(settings)
+    chassis.consumer_names = [c.name for c in registered_consumers()]
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await chassis.start()
+        try:
+            yield
+        finally:
+            # Uvicorn has stopped taking requests and waited for in-flight ones (up to the grace period). Close last.
+            await chassis.stop()
+
+    # No /docs or /openapi.json: the contract is contracts/openapi/ai.yaml, and an open schema maps the system for an
+    # attacker. Every route is therefore one of ours, and each is checked below.
+    app = FastAPI(
+        title="eurus-ai",
+        version=settings.version,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.chassis = chassis
+    app.state.probe = ReadinessProbe()
     install_error_handlers(app)
-
-    @app.get("/healthz/live", include_in_schema=False)
-    async def live() -> dict:
-        return {"status": "ok"}
-
-    @app.get("/healthz/ready", include_in_schema=False)
-    async def ready() -> dict:
-        # Will check this app's own stores once they are wired; never downstream services.
-        return {
-            "status": "ok",
-            "app": "eurus-ai",
-            "modules": [m.info.model_dump() for m in MODULES],
-        }
-
+    app.add_middleware(RequestMiddleware)
+    app.include_router(health_router)
+    app.include_router(probe_router)
     for module in MODULES:
         app.include_router(module.router)
 
+    missing = unguarded_routes(app)
+    if missing:
+        raise RuntimeError(f"routes with neither public() nor require(<action>): {', '.join(missing)}")
     return app
-
-
-app = create_app()

@@ -50,6 +50,12 @@ export interface Config {
     idleInTransactionTimeoutMs: number;
     /** How long to wait for a free connection (or a new one) before giving up. */
     connectTimeoutMs: number;
+    /**
+     * A statement that waits longer than this for a lock gives up (MBD §5.9.5 Table C, decision 0015, D-5m), and the
+     * caller gets 503 "try again" instead of a request that piles up behind a long lock. Migrations raise it for
+     * themselves.
+     */
+    lockTimeoutMs: number;
   };
   /** How long in-flight requests may run after a shutdown signal before the process is forced to exit (D-1h). */
   shutdownGraceMs: number;
@@ -61,6 +67,12 @@ export interface Config {
   trustedProxies: string[];
   /** Lowest log level that is printed: debug, info, warn or error. */
   logLevel: LogLevel;
+  /** Which environment this is (dev, civic, prod...). Stamped on every log line (MBD §5.9.10, decision 0015). */
+  environment: string;
+  /** Where it runs. Stamped on every log line. */
+  region: string;
+  /** The release that is running (the image tag). Stamped on every log line. */
+  version: string;
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -159,6 +171,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
       statementTimeoutMs: int('EURUS_CONTROL_DB_STATEMENT_TIMEOUT_MS', 15_000, 100, 3_600_000),
       idleInTransactionTimeoutMs: int('EURUS_CONTROL_DB_IDLE_IN_TX_TIMEOUT_MS', 30_000, 100, 3_600_000),
       connectTimeoutMs: int('EURUS_CONTROL_DB_CONNECT_TIMEOUT_MS', 5_000, 100, 120_000),
+      lockTimeoutMs: int('EURUS_CONTROL_DB_LOCK_TIMEOUT_MS', 3_000, 100, 600_000),
     },
     shutdownGraceMs: int('EURUS_CONTROL_SHUTDOWN_GRACE_MS', 25_000, 0, 600_000),
     trustedProxies: (env.EURUS_CONTROL_TRUSTED_PROXIES ?? '')
@@ -166,6 +179,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Readonly<Confi
       .map((s) => s.trim())
       .filter(Boolean),
     logLevel,
+    environment: required('EURUS_PLATFORM_ENVIRONMENT', 'dev'),
+    region: env.EURUS_PLATFORM_REGION || 'local',
+    version: env.EURUS_PLATFORM_VERSION || '0.0.0',
   };
 
   if (problems.length) throw new Error(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);

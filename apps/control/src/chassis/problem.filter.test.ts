@@ -73,3 +73,15 @@ test('a client error raised by the web server keeps its status; a look-alike wit
     console.error = original;
   }
 });
+
+test('a statement that gave up on a lock (lock_timeout, SQLSTATE 55P03) is 503 with Retry-After, not 500', () => {
+  const pgError = Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' });
+  const r = render(pgError);
+  assert.equal(r.status, 503);
+  assert.equal(r.body?.code, 'EUR-API-0503');
+  assert.equal(r.headers['retry-after'], '1');
+  assert.equal(r.body?.retryable, true);
+  assert.doesNotMatch(String(r.body?.detail), /lock timeout/, 'the database text is not shown to the client');
+  // Any other database error stays an unexpected 500.
+  assert.equal(render(Object.assign(new Error('boom'), { code: '23505' })).status, 500);
+});

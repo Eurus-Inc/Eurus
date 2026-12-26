@@ -1,24 +1,107 @@
 openapi: 3.1.0
 info:
   title: Eurus AI plane API
-  version: 0.0.0
+  version: 0.1.0
   description: Public and internal API of apps/ai. Endpoints are added per module, contract first.
 servers:
   - url: http://localhost:8090
+# The same wire rules as the control plane (contracts/openapi/control.yaml), proven by the shared cases in
+# contracts/conformance/:
+#   - Every route needs a bearer token unless it says `security: []`. The tenant is read only from the token's
+#     `eurus.tid` claim; no header, query or body value can choose it.
+#   - Every error is application/problem+json with `type` = "urn:eurus:error:<code>".
+#   - Every response carries X-Request-Id. A caller's own value is kept only if it is 8-128 characters of letters,
+#     digits and . _ : -
+#   - 401 means the token is at fault. 503 with Retry-After means we could not check it right now: retry, do not sign
+#     in again. 403 EUR-ORG-0403 means the organization is disabled; 403 EUR-API-0403 means the role is not allowed.
+security:
+  - bearer: []
 paths:
   /healthz/live:
     get:
-      summary: Liveness
+      summary: Liveness (the event loop answers)
+      security: []
       responses:
         '200':
           description: The process answers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Status' }
   /healthz/ready:
     get:
-      summary: Readiness and module list
+      summary: Readiness (public, answers only the status)
+      description: >-
+        503 while shutting down, while the database does not answer, or while the control plane's platform tables are
+        missing (the control plane creates them). Never checks other services.
+      security: []
       responses:
         '200':
           description: The app is ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Status' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /healthz/ready/details:
+    get:
+      summary: Readiness with pools, tenants that failed to migrate, consumer backlog and key cache age (PlatformAdmin only)
+      responses:
+        '200':
+          description: The app is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, app, role, modules, pools, tenantsUnavailable, outbox]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  app: { type: string }
+                  role: { type: string, enum: [api, worker] }
+                  modules: { type: array, items: { type: object } }
+                  pools: { type: object }
+                  tenantsUnavailable: { type: object, additionalProperties: { type: string } }
+                  outbox: { type: array, items: { type: object } }
+                  keysAgeSeconds: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/ai/context:
+    get:
+      summary: Who the AI plane thinks the caller is (decision 0015, D-5j)
+      description: >-
+        Proves the token check and the tenant pinning end to end: the answer's `schema` is the PostgreSQL schema the
+        request's transaction was pinned to. Tenant members only. Carries no tenant data beyond the caller's own ids.
+      responses:
+        '200':
+          description: The caller's context
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orgKey, orgId, userId, roles, schema]
+                additionalProperties: false
+                properties:
+                  orgKey: { type: string }
+                  orgId: { type: string, format: uuid }
+                  userId: { type: string }
+                  roles: { type: array, items: { type: string } }
+                  schema: { type: string, description: 'Always t_<orgKey>' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    Status:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties: { status: { type: string, enum: [ok] } }
     Problem:
       $ref: ../schemas/problem.schema.json
+  responses:
+    Problem:
+      description: An RFC 9457 problem
+      content:
+        application/problem+json:
+          schema: { $ref: '../schemas/problem.schema.json' }

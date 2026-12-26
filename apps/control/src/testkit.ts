@@ -132,5 +132,5 @@ export async function startApp() {
     rmSync(objectDir, { recursive: true, force: true });
   }
 
-  return { app, pool, publicPem, publicJwk, objectDir, outbox: app.get(Outbox), call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
+  return { app, pool, publicPem, publicJwk, privateKey, objectDir, outbox: app.get(Outbox), call, token, platformToken, createTenant, close, trackOrg: (k: string) => orgKeys.push(k) };
 }

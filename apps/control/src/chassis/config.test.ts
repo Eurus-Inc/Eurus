@@ -13,13 +13,15 @@ const prod = {
   EURUS_PLATFORM_POSTGRES_URL: 'postgresql://app:secret@db.internal:5432/eurus',
   EURUS_PLATFORM_OIDC_ISSUER: 'https://issuer.example',
   EURUS_PLATFORM_OIDC_JWKS_URL: 'https://issuer.example/jwks',
+  EURUS_PLATFORM_ENVIRONMENT: 'prod',
 };
 const env = (e: Record<string, string | undefined>) => e as NodeJS.ProcessEnv;
 
 test('a complete production environment loads, and the result cannot be changed', () => {
   const c = loadConfig(env(prod));
   assert.equal(c.cursorSecret, strong);
-  assert.deepEqual(c.db, { poolMax: 20, statementTimeoutMs: 15_000, idleInTransactionTimeoutMs: 30_000, connectTimeoutMs: 5_000 });
+  assert.deepEqual(c.db, { poolMax: 20, statementTimeoutMs: 15_000, idleInTransactionTimeoutMs: 30_000, connectTimeoutMs: 5_000, lockTimeoutMs: 3_000 });
+  assert.equal(c.environment, 'prod');
   assert.equal(c.shutdownGraceMs, 25_000);
   assert.deepEqual(c.trustedProxies, []);
   assert.ok(Object.isFrozen(c) && Object.isFrozen(c.db));

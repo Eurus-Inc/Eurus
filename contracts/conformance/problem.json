@@ -1,0 +1,48 @@
+{
+  "description": "The error body: RFC 9457 problem+json with Eurus members. `members` lists every member the body must have; `optional` lists members that may also appear; nothing else may.",
+  "cases": [
+    {
+      "name": "an unknown route",
+      "request": { "method": "GET", "path": "/api/v1/no-such-route" },
+      "expect": {
+        "status": 404,
+        "contentType": "application/problem+json",
+        "type": "urn:eurus:error:EUR-API-0404",
+        "code": "EUR-API-0404",
+        "title": "Not Found",
+        "instance": "/api/v1/no-such-route",
+        "members": ["type", "title", "status", "detail", "instance", "code", "requestId"],
+        "optional": []
+      }
+    },
+    {
+      "name": "a protected route without a token",
+      "request": { "method": "GET", "path": "$tenantRoute" },
+      "expect": {
+        "status": 401,
+        "contentType": "application/problem+json",
+        "type": "urn:eurus:error:EUR-API-0401",
+        "code": "EUR-API-0401",
+        "title": "Unauthorized",
+        "instance": "$tenantRoute",
+        "members": ["type", "title", "status", "detail", "instance", "code", "requestId"],
+        "optional": []
+      }
+    },
+    {
+      "name": "a retryable answer carries retryable, retryAfterSeconds and the Retry-After header",
+      "request": { "method": "GET", "path": "$tenantRoute", "keys": "unavailable" },
+      "expect": {
+        "status": 503,
+        "contentType": "application/problem+json",
+        "type": "urn:eurus:error:EUR-API-0503",
+        "code": "EUR-API-0503",
+        "title": "Service Unavailable",
+        "instance": "$tenantRoute",
+        "members": ["type", "title", "status", "detail", "instance", "code", "requestId", "retryable", "retryAfterSeconds"],
+        "optional": [],
+        "retryAfterHeader": true
+      }
+    }
+  ]
+}

@@ -91,7 +91,7 @@ async function unitGuard(db: Partial<Db>, action: string | null = 'org.read') {
   return { guard, context: context as never };
 }
 
-const activeOrgDb = { platformQuery: async () => ({ rowCount: 1, rows: [] }) } as unknown as Partial<Db>;
+const activeOrgDb = { platformQuery: async () => ({ rowCount: 1, rows: [{ status: 'active' }] }) } as unknown as Partial<Db>;
 const is503 = (e: unknown) => e instanceof Problem && e.getStatus() === 503 && e.retryAfterSeconds !== undefined;
 
 test('an unexpected error while checking the token is 503, never blamed on the caller as 401', async () => {

@@ -28,5 +28,6 @@
   "EUR-DS-4151": "Document media type not supported",
   "EUR-DS-4152": "Document content does not match its declared media type",
   "EUR-ING-1000": "Document indexing failed (no more specific reason was reported)",
+  "EUR-ORG-0403": "Organization is disabled",
   "EUR-ORG-0409": "Organization key already in use"
 }

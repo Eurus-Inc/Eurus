@@ -23,6 +23,7 @@ import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } f
 import { CONFIG, Config } from './config';
 import { Db, Tx } from './db';
 import { uuid7 } from './ids';
+import { isValidOrgKey } from './tenant-context';
 
 export interface OutboxEvent {
   id: string;
@@ -51,6 +52,24 @@ export class PermanentError extends Error {
     super(message);
     this.name = 'PermanentError';
   }
+}
+
+/**
+ * The event names a tenant it cannot act on: an invalid org key, or a subject that does not start with `<orgKey>/`
+ * (decision 0015, D-5i; MBD §5.9.1 `tenant_mismatch`). A bug or a forged row must never act on another tenant, so the
+ * delivery is parked at once, before the handler runs. Its name is the reason stored in `last_error`.
+ */
+export class TenantMismatchError extends PermanentError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'tenant_mismatch';
+  }
+}
+
+/** Throws TenantMismatchError unless the event's org key is valid and its subject starts with `<orgKey>/`. */
+export function assertEventTenant(orgKey: string, subject: string): void {
+  if (!isValidOrgKey(orgKey)) throw new TenantMismatchError('the org key is not valid');
+  if (!subject.startsWith(`${orgKey}/`)) throw new TenantMismatchError('the subject does not start with the org key');
 }
 
 /** After this many failed attempts a delivery is parked. */
@@ -84,8 +103,13 @@ export class Outbox implements OnApplicationBootstrap, OnModuleDestroy {
     @Inject(CONFIG) private readonly config: Config,
   ) {}
 
-  /** Writes an event. Pass the caller's own transaction, so the event commits or rolls back with the change. */
+  /**
+   * Writes an event. Pass the caller's own transaction, so the event commits or rolls back with the change.
+   * The subject must start with `<orgKey>/` (D-5i): consumers park anything else, so a wrong one is refused here, where
+   * the bug is, instead of being found later as a parked delivery.
+   */
   async publish(tx: Tx, e: { orgKey: string; type: string; subject: string; data: Record<string, unknown> }): Promise<string> {
+    assertEventTenant(e.orgKey, e.subject);
     const id = uuid7();
     await tx.query('INSERT INTO platform.outbox (id, org_key, type, subject, data) VALUES ($1, $2, $3, $4, $5)', [
       id,
@@ -177,6 +201,8 @@ export class Outbox implements OnApplicationBootstrap, OnModuleDestroy {
         if (!rows.length) return false;
         const r = rows[0];
         claimed = { event: { id: r.event_id, orgKey: r.org_key, type: r.type, subject: r.subject, data: r.data }, attempts: r.attempts };
+        // The tenant check comes before the handler, so no handler can forget it (D-5i).
+        assertEventTenant(claimed.event.orgKey, claimed.event.subject);
         await c.handler(claimed.event, tx);
         await tx.query(
           "UPDATE platform.outbox_deliveries SET state = 'applied', applied_at = now(), last_error = NULL WHERE consumer = $1 AND event_id = $2",

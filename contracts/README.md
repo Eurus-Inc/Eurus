@@ -10,6 +10,7 @@ taken from the MBD (§21 endpoints and events, Appendix B schemas). Code and tes
 | `schemas/` | JSON Schema 2020-12 for shared types |
 | `events/` | CloudEvents envelope and one schema per event `data` |
 | `errors.json` | Catalogue of error codes (`EUR-<AREA>-nnnn`) |
+| `conformance/` | Shared test cases both apps must pass: tokens, request ids, error bodies, the outbox protocol |
 
 Conventions (Build Guide §1.5): paths `/api/v1/<collection>/{id}`, cursor pagination, RFC 9457 errors,
 event types `eurus.<domain>.<entity>.<verb>.v<n>`, UUIDv7 entity IDs.

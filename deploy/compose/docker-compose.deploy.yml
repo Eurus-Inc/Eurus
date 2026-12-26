@@ -45,21 +45,46 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # The AI plane's migrate job (decision 0015, D-5f): applies the AI tables of every tenant, then exits. The api and the
+  # worker start only after it succeeded, so a new release never runs on tables it does not know.
+  ai-migrate:
+    image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-ai:${EURUS_IMAGE_TAG:?}
+    restart: "no"
+    read_only: true
+    environment:
+      <<: *app-env
+      EURUS_AI_ROLE: migrate
+    depends_on:
+      postgres: { condition: service_healthy }
+      control: { condition: service_started }
+
   ai-api:
     image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-ai:${EURUS_IMAGE_TAG:?}
     restart: unless-stopped
+    # Nothing is written at run time (D-5k); /tmp is the only writable place.
+    read_only: true
+    tmpfs: [/tmp]
+    # Docker sends SIGTERM, waits this long, then kills. It must be longer than the app's own 25 s shutdown grace.
+    stop_grace_period: 30s
     environment:
       <<: *app-env
       EURUS_AI_ROLE: api
+      # Required: the api refuses to start without them (chassis/settings.py), like the control plane.
+      EURUS_PLATFORM_OIDC_ISSUER: ${EURUS_PLATFORM_OIDC_ISSUER:?set in /opt/eurus/.env}
+      EURUS_PLATFORM_OIDC_JWKS_URL: ${EURUS_PLATFORM_OIDC_JWKS_URL:?set in /opt/eurus/.env}
       EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY: ${EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY:-}
       EURUS_MODEL_GATEWAY_OPENAI_API_KEY: ${EURUS_MODEL_GATEWAY_OPENAI_API_KEY:-}
       EURUS_MODEL_GATEWAY_GEMINI_API_KEY: ${EURUS_MODEL_GATEWAY_GEMINI_API_KEY:-}
     depends_on:
       postgres: { condition: service_healthy }
+      ai-migrate: { condition: service_completed_successfully }
 
   ai-worker:
     image: ghcr.io/${EURUS_IMAGE_OWNER:?}/eurus-ai:${EURUS_IMAGE_TAG:?}
     restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    stop_grace_period: 30s
     environment:
       <<: *app-env
       EURUS_AI_ROLE: worker
@@ -68,6 +93,7 @@ services:
       EURUS_MODEL_GATEWAY_GEMINI_API_KEY: ${EURUS_MODEL_GATEWAY_GEMINI_API_KEY:-}
     depends_on:
       postgres: { condition: service_healthy }
+      ai-migrate: { condition: service_completed_successfully }
 
   postgres:
     image: pgvector/pgvector:pg16

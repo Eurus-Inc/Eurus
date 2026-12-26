@@ -12,6 +12,8 @@
 //     A provider outage must make clients retry, not log every user out (M1). Anything unexpected also counts as
 //     503: an unknown error is never treated as "your token is bad".
 //   - 403 when the caller is who they say, but may not perform the route's action (permissions.ts).
+//   - 403 EUR-ORG-0403 when the token is good but its organisation is disabled (decision 0015, D-5p). A 401 would tell
+//     the client to sign in again, which cannot help. The AI plane answers the same (contracts/conformance/tokens.json).
 
 import { CanActivate, createParamDecorator, ExecutionContext, Inject, Injectable, Logger, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -23,7 +25,7 @@ import { isUuid } from './ids';
 import { KeysUnavailableError, ResilientKeySet } from './jwks';
 import { Migrator } from './migrate';
 import { Action, can, PERMISSION_KEY } from './permissions';
-import { forbidden, Problem, unauthenticated, unavailable } from './problem';
+import { forbidden, orgDisabled, Problem, unauthenticated, unavailable } from './problem';
 import { currentRequest } from './request-context';
 import { isValidOrgKey, ROLES, Role, TenantContext } from './tenant-context';
 
@@ -77,6 +79,7 @@ export type RefusalReason =
   | 'platform_token_without_platform_admin'
   | 'platform_role_on_tenant_token'
   | 'bad_tenant_claims'
+  | 'unknown_tenant'
   | 'tenant_not_active';
 
 /** jose error codes that mean "the token is at fault" (D-2a). Anything else means we could not check it: 503. */
@@ -188,9 +191,12 @@ export class AuthGuard implements CanActivate {
     return payload;
   }
 
-  /** Logs why a token was refused (with the request id from the log context) and returns the generic 401. */
+  /**
+   * Logs why a token was refused (with the request id from the log context) and returns the generic 401.
+   * At info, not warn: a refused token is the caller's problem, not ours (MBD §5.9.10, decision 0015, D-5n).
+   */
   private refuse(reason: RefusalReason): Problem {
-    this.log.warn(`token refused: ${reason}`);
+    this.log.log(`token refused: ${reason}`);
     return unauthenticated(TOKEN_NOT_VALID);
   }
 
@@ -224,22 +230,30 @@ export class AuthGuard implements CanActivate {
   /**
    * The token's organisation must exist, be active, and the id in the token must match the stored one.
    * The id check means a token cannot be reused for a different organisation that later gets the same key.
-   * If the database cannot be asked, the answer is 503, never "allowed" (fail closed, D-2l).
+   *   - no such organisation (or another id): 401, the token names something that does not exist;
+   *   - it exists but is not active: 403 EUR-ORG-0403 (D-5p);
+   *   - the database cannot be asked: 503, never "allowed" (fail closed, D-2l).
    */
   private async assertActiveOrg(orgKey: string, orgId: string): Promise<void> {
     const cacheKey = `${orgKey}:${orgId}`;
     if ((this.orgCache.get(cacheKey) ?? 0) > Date.now()) return;
-    let rowCount: number | null;
+    let rows: { status: string }[];
     try {
-      ({ rowCount } = await this.db.platformQuery(
-        "SELECT 1 FROM platform.orgs WHERE org_key = $1 AND org_id = $2 AND status = 'active'",
+      ({ rows } = await this.db.platformQuery<{ status: string }>(
+        'SELECT status FROM platform.orgs WHERE org_key = $1 AND org_id = $2',
         [orgKey, orgId],
       ));
     } catch (err) {
       this.log.error(`organization check failed: ${(err as Error).message}`);
       throw unavailable('Cannot check the organization right now; try again shortly');
     }
-    if (!rowCount) throw this.refuse('tenant_not_active');
+    if (!rows.length) throw this.refuse('unknown_tenant');
+    if (rows[0].status !== 'active') {
+      this.log.log('token refused: tenant_not_active');
+      throw orgDisabled();
+    }
+    // Only "active" is remembered, so a disabled organisation is refused again on the next request after the cache entry
+    // ends (at most 10 s), and one that is re-enabled is let in on its next request.
     this.orgCache.set(cacheKey, Date.now() + ORG_CACHE_MS);
   }
 }

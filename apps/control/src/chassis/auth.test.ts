@@ -11,6 +11,8 @@ let tenant: Awaited<ReturnType<typeof kit.createTenant>>;
 const URL = '/api/v1/orgs/current';
 
 before(async () => {
+  // Refused tokens are logged at info (decision 0015, D-5n); the test that reads those lines needs them printed.
+  process.env.EURUS_CONTROL_LOG_LEVEL = 'info';
   kit = await startApp();
   tenant = await kit.createTenant();
 });
@@ -119,10 +121,10 @@ test('a token without eurus.oid is rejected for a tenant (only _platform may omi
   isProblem(await kit.call('GET', URL, { token: await kit.token({ tid: tenant.orgKey, roles: ['OrgAdmin'] }) }), 401);
 });
 
-test('a tenant that is not active is rejected', async () => {
+test('a tenant that is not active is refused with 403 EUR-ORG-0403, not 401 (signing in again cannot help)', async () => {
   const t = await kit.createTenant(); // never called a tenant route, so nothing is cached for it yet
   await kit.pool.query("UPDATE platform.orgs SET status = 'disabled' WHERE org_key = $1", [t.orgKey]);
-  isProblem(await kit.call('GET', URL, { token: await t.token() }), 401);
+  isProblem(await kit.call('GET', URL, { token: await t.token() }), 403, 'EUR-ORG-0403');
 });
 
 test('a platform token without PlatformAdmin is rejected', async () => {
@@ -219,7 +221,8 @@ test('every token fault gets the same client text; the reason is logged with the
     assert.equal(res.json.detail, 'Token is not valid', reason);
     const logged = lines.flatMap((l) => l.split('\n')).filter((l) => l.includes(`token refused: ${reason}`));
     assert.equal(logged.length, 1, `reason ${reason} logged once`);
-    assert.equal(JSON.parse(logged[0]).requestId, res.headers['x-request-id']);
+    assert.equal(JSON.parse(logged[0]).request_id, res.headers['x-request-id']);
+    assert.equal(JSON.parse(logged[0]).level, 'info', 'a refused token is the caller\'s problem, logged at info');
     assert.ok(!logged[0].includes(token), 'the token itself is never logged');
   }
 });

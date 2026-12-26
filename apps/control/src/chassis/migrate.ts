@@ -132,6 +132,23 @@ CREATE TABLE IF NOT EXISTS platform.outbox_deliveries (
 -- The claim query reads only pending rows, oldest first; this partial index serves exactly that.
 CREATE INDEX IF NOT EXISTS ix_outbox_deliveries_claim ON platform.outbox_deliveries (consumer, available_at, event_id) WHERE state = 'pending';
 
+-- The lease path for long handlers (decision 0015, D-5d; contracts/events/README.md "Long handlers"). A leased delivery
+-- is a pending row with a future available_at and a claim token; only the token's holder may apply or fail it.
+-- Nullable and unused by the one-transaction path, so older code keeps working.
+-- ALTER TABLE takes the strongest table lock even when the column already exists, and this text runs at every start,
+-- so the ALTER runs only while a column is still missing: a normal start never queues the outbox behind it.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = 'platform' AND table_name = 'outbox_deliveries'
+         AND column_name IN ('claim_token', 'claimed_by', 'claimed_at')) < 3 THEN
+    ALTER TABLE platform.outbox_deliveries
+      ADD COLUMN IF NOT EXISTS claim_token uuid,
+      ADD COLUMN IF NOT EXISTS claimed_by  text,
+      ADD COLUMN IF NOT EXISTS claimed_at  timestamptz;
+  END IF;
+END $$;
+
 -- Carry the first version's records over (runs every start; ON CONFLICT makes it a no-op after the first time).
 -- Dead-lettered events become 'parked', the rest 'applied'.
 INSERT INTO platform.outbox_deliveries (consumer, event_id, state, attempts, last_error)
@@ -163,6 +180,9 @@ export class Migrator {
     await this.db.transaction(async (tx) => {
       // Migrations may legitimately run longer than the normal per-statement limit (D-1k): switch it off here only.
       await tx.query('SET LOCAL statement_timeout = 0');
+      // Waiting for another process's migration (the advisory lock) or for a busy table is normal here: allow 30 s,
+      // not the 3 s that requests get (decision 0015, D-5m).
+      await tx.query("SET LOCAL lock_timeout = '30s'");
       // The lock is released automatically when the transaction ends.
       await tx.query('SELECT pg_advisory_xact_lock($1)', [PLATFORM_LOCK]);
       await tx.query(PLATFORM_SQL);
@@ -177,6 +197,7 @@ export class Migrator {
     // The key is written into the SQL as a schema name (it cannot be a query parameter), so it must be plain.
     if (!isValidOrgKey(orgKey)) throw new Error('invalid tenant');
     await tx.query('SET LOCAL statement_timeout = 0');
+    await tx.query("SET LOCAL lock_timeout = '30s'");
     // One lock per tenant (S1): two tenants migrate in parallel; two processes migrating the SAME tenant take turns.
     await tx.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [TENANT_LOCK_SPACE, orgKey]);
     const schema = `"t_${orgKey}"`;

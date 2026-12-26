@@ -38,6 +38,12 @@ export const unauthenticated = (detail = 'Authentication required') => new Probl
 /** 403: the caller is who they say they are, but their role does not allow this. */
 export const forbidden = (detail = 'Not allowed') => new Problem(403, 'EUR-API-0403', detail);
 
+/**
+ * 403 for a valid token whose organisation is disabled (MBD §5.9.1, decision 0015, D-5p). Not 401: signing in again
+ * cannot help, and a client that treats 401 as "refresh the session" would loop.
+ */
+export const orgDisabled = () => new Problem(403, 'EUR-ORG-0403', 'This organization is disabled');
+
 /** 404 for something that does not exist, or that the caller is not allowed to know exists. */
 export const notFound = (code: string, what: string) => new Problem(404, code, `${what} not found`);
 

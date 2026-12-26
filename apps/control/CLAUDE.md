@@ -19,9 +19,12 @@ Tests run against a real PostgreSQL (`make deps-up` locally; a service container
   `chassis/migration-lint.ts` (no UPDATE/DELETE, column type changes, drops or indexes on existing tables).
 - Permissions: every protected route names an action with `@Permission('<area>.<verb>')`; add the action to
   `chassis/permissions.ts` (scope and role group). A route with neither `@Public` nor `@Permission` is refused.
-- Outbox: publish with `Outbox.publish(tx, event)` inside the transaction that makes the change. A consumer handler must be
-  safe to run again; throw `PermanentError` for input that can never succeed (it parks at once), anything else is retried
-  with back-off. The protocol shared with the Python side is `contracts/events/README.md`.
+- Outbox: publish with `Outbox.publish(tx, event)` inside the transaction that makes the change; the subject must start
+  with `<orgKey>/` (the chassis checks it at publish and before every handler). A consumer handler must be safe to run
+  again; throw `PermanentError` for input that can never succeed (it parks at once), anything else is retried with
+  back-off. The protocol shared with the Python side is `contracts/events/README.md`.
+- A rule shared with the AI plane (tokens, request ids, error bodies, the outbox) is a case in `contracts/conformance/`;
+  `src/conformance.test.ts` runs every case. Add the case first.
 - Background jobs that must run on one replica only use `Db.withSessionLock(key, fn)` and act as `tenantContextForJob(...)`.
   Loop over tenants so one broken tenant is logged and skipped. Tests set `EURUS_CONTROL_BACKGROUND_DISABLED=1` and call
   the job methods directly.

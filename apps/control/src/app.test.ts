@@ -116,10 +116,10 @@ test('log lines carry the request id, and the user and tenant once the token is 
     const res = await kit.call('GET', '/api/v1/orgs/current', { token: await t.token(['OrgAdmin'], 'user-for-logs') });
     requestId = String(res.headers['x-request-id']);
   });
-  const access = lines.find((l) => l.scope === 'http' && l.requestId === requestId);
+  const access = lines.find((l) => l.scope === 'http' && l.request_id === requestId);
   assert.ok(access, 'an access-log line was written for the request');
-  assert.equal(access.orgKey, t.orgKey);
-  assert.equal(access.userId, 'user-for-logs');
+  assert.equal(access.tenant, t.orgKey);
+  assert.equal(access.user_id, 'user-for-logs');
   assert.equal(access.status, 200);
   assert.equal(access.path, '/api/v1/orgs/current');
 });

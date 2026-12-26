@@ -25,7 +25,7 @@ test('two workers racing for the same event handle it once', async () => {
   const config = kit.app.get<Config>(CONFIG);
   await db.transaction(async (tx) => {
     const ob = new Outbox(db, config);
-    for (let i = 0; i < 5; i++) await ob.publish(tx, { orgKey: ORG, type: TYPE, subject: `x/${i}`, data: { i } });
+    for (let i = 0; i < 5; i++) await ob.publish(tx, { orgKey: ORG, type: TYPE, subject: `${ORG}/x/${i}`, data: { i } });
   });
   const seen: number[] = [];
   const worker = () => {
@@ -59,7 +59,7 @@ test('a consumer only receives the event types it asked for', async () => {
 async function publishOne(data: Record<string, unknown> = {}): Promise<string> {
   const db = kit.app.get(Db);
   const config = kit.app.get<Config>(CONFIG);
-  return db.transaction((tx) => new Outbox(db, config).publish(tx, { orgKey: ORG, type: T2, subject: 'x', data }));
+  return db.transaction((tx) => new Outbox(db, config).publish(tx, { orgKey: ORG, type: T2, subject: `${ORG}/x`, data }));
 }
 const delivery = async (consumer: string, eventId: string) =>
   (await kit.pool.query('SELECT state, attempts, available_at > now() AS later, last_error FROM platform.outbox_deliveries WHERE consumer = $1 AND event_id = $2', [consumer, eventId])).rows[0];
@@ -180,4 +180,17 @@ test('a background job runs on one replica at a time (session lock)', async () =
   release();
   assert.equal(await first, 'first');
   assert.equal(await db.withSessionLock(7340099, async () => 'again'), 'again', 'free again afterwards');
+});
+
+test('publish refuses an event whose subject does not start with its org key (decision 0015, D-5i)', async () => {
+  const db = kit.app.get(Db);
+  const config = kit.app.get<Config>(CONFIG);
+  const ob = new Outbox(db, config);
+  for (const [orgKey, subject] of [[ORG, 'x'], [ORG, `other/${ORG}/x`], [ORG, `${ORG}x/1`], ['Bad Key', 'Bad Key/1']]) {
+    await assert.rejects(
+      db.transaction((tx) => ob.publish(tx, { orgKey, type: T2, subject, data: {} })),
+      (e: Error) => e.name === 'tenant_mismatch',
+      `${orgKey} ${subject}`,
+    );
+  }
 });
