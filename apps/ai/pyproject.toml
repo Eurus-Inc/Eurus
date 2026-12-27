@@ -13,6 +13,9 @@ dependencies = [
     "psycopg-pool>=3.2",
     "pyjwt[crypto]>=2.9",
     "httpx>=0.27",
+    "pypdfium2>=5.15.2",
+    "markdown-it-py>=4.4.0",
+    "mdit-py-plugins>=0.8.0",
 ]
 
 [dependency-groups]
@@ -20,11 +23,13 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.7",
     "pytest-asyncio>=0.24",
+    "pypdf>=7.4.2",
 ]
 
 [tool.uv]
-# Supply chain (decision 0015, D-5k): never resolve a release younger than a week. Compromised releases (for example
-# LiteLLM 1.82.7 and 1.82.8 in March 2026) were found and pulled within days; waiting a week keeps them out.
+# Supply chain (decision 0015, D-5k): never resolve a release younger than a week. Compromised releases of popular
+# packages (two releases of a widely used AI library in March 2026, for example) were found and pulled within days;
+# waiting a week keeps them out.
 exclude-newer = "7 days"
 
 [build-system]

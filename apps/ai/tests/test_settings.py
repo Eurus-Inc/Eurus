@@ -9,6 +9,7 @@ PROD = {
     "EURUS_PLATFORM_POSTGRES_URL": "postgresql://app:secret@db.internal:5432/eurus",
     "EURUS_PLATFORM_OIDC_ISSUER": "https://issuer.example",
     "EURUS_PLATFORM_OIDC_JWKS_URL": "https://issuer.example/jwks",
+    "EURUS_PLATFORM_OBJECT_DIR": "/data/objects",
 }
 
 
@@ -67,3 +68,17 @@ def test_numbers_are_checked():
     with pytest.raises(SettingsError, match="whole number"):
         load_settings({**PROD, "EURUS_AI_SHUTDOWN_GRACE_MS": "2.5"})
     assert load_settings({**PROD, "EURUS_AI_DB_POOL_MAX": "7"}).db.pool_max == 7
+
+
+def test_the_worker_must_be_told_where_the_uploaded_files_are():
+    from eurus_ai.chassis.settings import SettingsError, load_settings
+
+    base = {
+        "EURUS_PLATFORM_ENVIRONMENT": "prod",
+        "EURUS_PLATFORM_POSTGRES_URL": "postgresql://app@db:5432/eurus",
+        "EURUS_AI_ROLE": "worker",
+    }
+    with pytest.raises(SettingsError, match="EURUS_PLATFORM_OBJECT_DIR"):
+        load_settings(base)
+    assert load_settings({**base, "EURUS_PLATFORM_OBJECT_DIR": "/data/objects"}).object_dir == "/data/objects"
+    assert load_settings({**base, "EURUS_DEV_DEFAULTS": "1", "EURUS_PLATFORM_ENVIRONMENT": "dev"}).object_dir

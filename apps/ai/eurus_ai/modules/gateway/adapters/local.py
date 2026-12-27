@@ -154,7 +154,7 @@ class LocalAdapter:
         # A script set by an in-process test; None means "behave normally" (or obey a marker in the question).
         self.script: str | None = None
         self.counters = StreamCounters()
-        # Every embedding batch the adapter was asked for, so tests can prove batching (Dify's test idea).
+        # Every embedding batch the adapter was asked for, so tests can prove how inputs were batched.
         self.embed_batches: list[int] = []
 
     # ------------------------------------------------------------------------------------------------- chat

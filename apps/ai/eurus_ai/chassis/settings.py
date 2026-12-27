@@ -77,6 +77,11 @@ class Settings:
     log_level: LogLevel
     background_disabled: bool
     dev_defaults: bool
+    # The folder of uploaded files, shared with the control plane (EURUS_PLATFORM_OBJECT_DIR, D-7t). Read only.
+    object_dir: str
+    # How long one read from it may take (EURUS_PLATFORM_OBJECT_READ_TIMEOUT_MS): a hung network disk must not hold a
+    # worker for ever.
+    object_read_timeout_ms: int
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -163,6 +168,15 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         retries=integer("EURUS_AI_HTTP_RETRIES", 2, 0, 5),
     )
 
+    # Uploaded files (D-7t). The worker reads them, so outside dev mode it must be told where they are: a silent
+    # default there would turn every document into "file missing" with no hint why.
+    object_dir = env.get("EURUS_PLATFORM_OBJECT_DIR") or ""
+    if not object_dir:
+        if dev or role != "worker":
+            object_dir = ".data/objects"  # the control plane's default, so one laptop folder serves both apps
+        else:
+            problems.append("EURUS_PLATFORM_OBJECT_DIR must be set for the worker (the uploaded-file folder)")
+
     settings = Settings(
         role=role,  # type: ignore[arg-type]
         port=integer("EURUS_AI_PORT", 8090, 1, 65_535),
@@ -184,6 +198,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         log_level=log_level,  # type: ignore[arg-type]
         background_disabled=env.get("EURUS_AI_BACKGROUND_DISABLED") == "1",
         dev_defaults=dev,
+        object_dir=object_dir,
+        object_read_timeout_ms=integer("EURUS_PLATFORM_OBJECT_READ_TIMEOUT_MS", 30_000, 1_000, 600_000),
     )
     if problems:
         raise SettingsError("Invalid configuration:\n  - " + "\n  - ".join(problems))

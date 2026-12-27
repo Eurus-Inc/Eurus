@@ -173,6 +173,8 @@ async def test_outbox(case, path, client, tenants, admin):
     )
     a_key, _ = await tenants.create()
     b_key, _ = await tenants.create()
+    # The AI tables of a new tenant are made on first use (D-5f); make them now, so the short path runs at once.
+    assert await chassis.migrator.ensure_ready(a_key) and await chassis.migrator.ensure_ready(b_key)
 
     def fill(v: str) -> str:
         return v.replace("$otherOrgKey", b_key).replace("$orgKey", a_key)

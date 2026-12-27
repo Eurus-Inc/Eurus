@@ -2,6 +2,23 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-27 (step 7 ingestion, in review)
+
+Ingestion is built ([decision 0017](decisions/0017-ingestion.md), [spec](../specs/ingestion.md)): the uploaded event is
+handled on the outbox lease path (fetch, parse, chunk, embed, write, then one switch transaction), the deleted event on
+the short path (tombstone and removal in one transaction). Chunks are written under a new index version behind an
+active-version pointer, so readers see one complete version (the previous one stays searchable during a re-index), and
+a fence (`latest_attempt` plus the tombstone) stops late or deleted work. Parsing runs in a killable child process per
+document (JSON only, no secrets, time and memory limits). Text, Markdown (CommonMark) and PDF text layers (pypdfium2:
+passwords, scans, garbage fonts, page furniture, outline sections) are supported; the chunker follows the MBD's
+structure strategy with page ranges. Vectors are made in the dataset's locked space, retried, reused by content hash,
+and each space gets its partial HNSW index. Failures carry `EUR-ING-1001…1019`; the last delivery attempt answers
+`failed` instead of parking. Read-only routes show jobs, chunks and the processing log. The deployed and local compose
+files now share one `objects` volume between control and the AI worker. 298 AI tests (1 Linux-only skipped locally) and
+277 control tests pass. An independent review found 10 problems (an endless child answer that waited for the time
+limit, a PDF re-opened on every page after a memory peak, two processes fighting over an index build, a table header
+repeated into thousands of chunks, and others); all fixed with tests, except one design question left for the owner.
+
 ## 2026-12-26 (step 6 model gateway, in review)
 
 The model gateway is built with the offline `local` provider ([decision 0016](decisions/0016-model-gateway.md),

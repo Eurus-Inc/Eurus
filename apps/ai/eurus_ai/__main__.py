@@ -67,11 +67,13 @@ def _run_api(settings) -> int:
 
 def _run_worker(settings) -> int:
     from eurus_ai.chassis.runtime import build_chassis
-    from eurus_ai.modules import registered_consumers
+    from eurus_ai.modules import bind_modules, registered_consumers, registered_jobs
     from eurus_ai.worker import Worker
 
     async def run() -> None:
-        worker = Worker(build_chassis(settings), registered_consumers())
+        chassis = build_chassis(settings)
+        bind_modules(chassis)
+        worker = Worker(chassis, registered_consumers(), registered_jobs())
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, worker.stop)

@@ -42,6 +42,6 @@ start at 1000" rule. The owner asked to implement step 6 on 2026-12-26, which ta
 - Revisit D-6a when a service outside the AI app needs model calls (for example the control plane at step 13).
 
 ## Alternatives considered
-- LiteLLM as the gateway in the path: loses tenant and purpose semantics; the MBD rejects it (ADR-250).
+- A general-purpose LLM proxy as the gateway in the path: loses tenant and purpose semantics; the MBD rejects it (ADR-250).
 - Raising exceptions from inside streams: two ways to handle an ending, and the SSE layer would have to translate.
 - Renumbering the MBD's codes to 1000+: a second vocabulary that drifts from the MBD and the front end.

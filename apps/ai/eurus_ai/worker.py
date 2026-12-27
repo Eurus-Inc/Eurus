@@ -13,6 +13,7 @@ import logging
 import time
 
 from eurus_ai.chassis.ids import uuid7
+from eurus_ai.chassis.jobs import PeriodicJob
 from eurus_ai.chassis.logging import start_request_context
 from eurus_ai.chassis.outbox import Consumer
 from eurus_ai.chassis.runtime import Chassis
@@ -23,9 +24,10 @@ PLATFORM_WAIT_LOG_S = 60
 
 
 class Worker:
-    def __init__(self, chassis: Chassis, consumers: list[Consumer]) -> None:
+    def __init__(self, chassis: Chassis, consumers: list[Consumer], jobs: list[PeriodicJob] | None = None) -> None:
         self._chassis = chassis
         self._consumers = consumers
+        self._jobs = jobs or []
         self._stopping = asyncio.Event()
         self._last_enrol: dict[str, float] = {}
 
@@ -46,6 +48,8 @@ class Worker:
                 return
             log.info("worker started with %s consumer(s)", len(self._consumers))
             slots = [asyncio.ensure_future(self._slot(c)) for c in self._consumers for _ in range(c.concurrency)]
+            if not chassis.settings.background_disabled:
+                slots += [asyncio.ensure_future(self._periodic(j)) for j in self._jobs]
             await self._stopping.wait()
             if slots:
                 grace = chassis.settings.shutdown_grace_ms / 1000
@@ -94,3 +98,22 @@ class Worker:
                     await asyncio.wait_for(self._stopping.wait(), c.poll_ms / 1000)
                 except TimeoutError:
                     pass
+
+    async def _periodic(self, job: PeriodicJob) -> None:
+        """Runs one periodic job every `every_s` seconds, under its lock, until the worker stops."""
+        while not self._stopping.is_set():
+            try:
+                await asyncio.wait_for(self._stopping.wait(), job.every_s)
+                return  # stopping
+            except TimeoutError:
+                pass
+            start_request_context(uuid7())
+            try:
+                async with self._chassis.db.with_session_lock(job.lock_key) as locked:
+                    if locked:
+                        result = await job.run(self._chassis)
+                        log.info("job %s done: %s", job.name, result, extra={"fields": {"job": job.name}})
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - a sweep is a safety net: log it and try again next round
+                log.error("job %s failed: %s", job.name, type(err).__name__, extra={"fields": {"job": job.name}})

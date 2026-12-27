@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 ROLE_GROUPS: dict[str, tuple[str, ...]] = {
+    # Those who manage datasets and their documents (the control plane's datasetWriters).
+    "datasetManagers": ("OrgAdmin", "Admin", "DatasetAdmin"),
     # Everyone who belongs to a tenant.
     "members": (
         "OrgAdmin",
@@ -38,6 +40,10 @@ PERMISSIONS: dict[str, Rule] = {
     "platform.readiness.read": Rule("platform", ROLE_GROUPS["platformAdmins"]),
     # The step 5 probe route (D-5j): the caller's own context, nothing more.
     "ai.context.read": Rule("tenant", ROLE_GROUPS["members"]),
+    # Ingestion's read-only routes (step 7, D-7s): what happened to a document, for those who manage datasets.
+    "ingestion.jobs.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
+    "ingestion.chunks.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
+    "ingestion.logs.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
 }
 
 

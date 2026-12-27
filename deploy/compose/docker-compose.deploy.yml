@@ -18,6 +18,8 @@ x-app-env: &app-env
   EURUS_PLATFORM_OBJECT_SECRET_KEY: ${MINIO_PASSWORD:?}
   # "1" only in dev, until real model providers arrive (step 11). The AI plane refuses it in civic and prod.
   EURUS_MODEL_GATEWAY_TEST_ADAPTERS: ${EURUS_MODEL_GATEWAY_TEST_ADAPTERS:-}
+  # Uploaded files (decision D-7t): the `objects` volume, written by control, read by the AI worker.
+  EURUS_PLATFORM_OBJECT_DIR: /data/objects
 
 services:
   web:
@@ -42,6 +44,9 @@ services:
       EURUS_PLATFORM_OIDC_JWKS_URL: ${EURUS_PLATFORM_OIDC_JWKS_URL:?set in /opt/eurus/.env}
       # The web container (Caddy) is the only proxy in front of control; give its address or subnet (decision D-1p).
       EURUS_CONTROL_TRUSTED_PROXIES: ${EURUS_CONTROL_TRUSTED_PROXIES:-}
+    # Uploaded files live on a volume, so they survive a new image and the AI worker can read them (D-7t).
+    volumes:
+      - objects:/data/objects
     # Docker sends SIGTERM, waits this long, then kills. It must be longer than the app's own 25 s shutdown grace.
     stop_grace_period: 30s
     depends_on:
@@ -93,6 +98,9 @@ services:
       EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY: ${EURUS_MODEL_GATEWAY_ANTHROPIC_API_KEY:-}
       EURUS_MODEL_GATEWAY_OPENAI_API_KEY: ${EURUS_MODEL_GATEWAY_OPENAI_API_KEY:-}
       EURUS_MODEL_GATEWAY_GEMINI_API_KEY: ${EURUS_MODEL_GATEWAY_GEMINI_API_KEY:-}
+    # Ingestion reads the uploaded files; it never writes them (read-only mount).
+    volumes:
+      - objects:/data/objects:ro
     depends_on:
       postgres: { condition: service_healthy }
       ai-migrate: { condition: service_completed_successfully }
@@ -140,3 +148,4 @@ volumes:
   neo4jdata:
   miniodata:
   caddydata:
+  objects:
