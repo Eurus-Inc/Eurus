@@ -2,6 +2,20 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-26 (step 6 model gateway, in review)
+
+The model gateway is built with the offline `local` provider ([decision 0016](decisions/0016-model-gateway.md),
+[spec](../specs/gateway.md)): callers ask for a model class through `chat_stream`, `chat`, `embed` and `count_tokens`
+with a call context. Streams use the MBD's event names and always end with exactly one `MessageEnd` or `StreamError`.
+Three time limits (first token, idle, total, per purpose), cancellation that closes the provider stream and is metered,
+capability checks with translation notes, vector space ids on every embedding, provider-sized batches with count checks,
+and one usage record per attempt on every exit path. `local` answers extractively with citations, embeds at 1,536
+dimensions (never the zero vector), can script every failure, and is refused in `civic` and `prod`. The 18 `EUR-LLM`
+codes are registered with the MBD's numbers (this also settles D8). 205 AI and 277 control tests pass; 19 of 19
+mutations of the gateway's rules caught. An independent review found 9 problems (a cancellation swallowed while closing
+the provider, the idle clock counting the caller's own time, an embedding limit applied per batch instead of per call,
+and others); all fixed with tests.
+
 ## 2026-12-26 (step 5 AI plane chassis, in review)
 
 The Python foundation of the AI plane is built ([decision 0015](decisions/0015-ai-chassis.md)): strict settings, JSON

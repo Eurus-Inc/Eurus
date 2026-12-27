@@ -15,6 +15,10 @@ from eurus_ai.chassis.settings import SettingsError, get_settings
 def main() -> int:
     try:
         settings = get_settings()
+        # Modules with settings of their own (the model gateway) are checked here too, before anything starts.
+        from eurus_ai.modules import configure_modules
+
+        configure_modules(settings)
     except SettingsError as err:
         # Before logging exists: one plain message listing every problem, then stop.
         print(err, file=sys.stderr)

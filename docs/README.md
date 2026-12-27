@@ -29,3 +29,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0013](decisions/0013-dataset-and-outbox-hardening.md) | Dataset and outbox hardening after the reference-repo review |
 | [0014](decisions/0014-conversation-store.md) | Conversation store: lock and retry records in PostgreSQL, delete windows, kept edits |
 | [0015](decisions/0015-ai-chassis.md) | AI plane chassis: async Python, a lease for long event handlers, shared conformance tests |
+| [0016](decisions/0016-model-gateway.md) | Model gateway: in-process API shaped like ELA v1, one final stream event, MBD error numbers |

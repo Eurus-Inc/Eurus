@@ -14,9 +14,14 @@ const repo = join(__dirname, '../../../..');
 const registry: Record<string, string> = JSON.parse(readFileSync(join(repo, 'contracts/errors.json'), 'utf8'));
 const codes = Object.keys(registry);
 
-/** Domain codes below 1000 that predate the rule, each with the decision that keeps it. */
-// EUR-ORG-0409: open decision D8. EUR-ORG-0403: the MBD (§5.9.1) names this code for a disabled organisation (0015).
-const GRANDFATHERED = new Set(['EUR-ORG-0409', 'EUR-ORG-0403']);
+/**
+ * Codes the MBD itself defines keep the MBD's numbers, even below 1000 (decision 0016, D-6i; this also settles the old
+ * D8). The "1000 or more" rule is for codes we invent. Each entry names where the MBD defines it.
+ */
+const MBD_DEFINED = (code: string) =>
+  code === 'EUR-ORG-0409' || // MBD tenant API: organisation key already in use
+  code === 'EUR-ORG-0403' || // MBD §5.9.1: disabled organisation
+  /^EUR-LLM-00\d\d$/.test(code); // MBD §12.3.12: the model gateway's catalogue
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
@@ -49,7 +54,7 @@ test('codes have the right shape, and module codes are 1000 or more', () => {
   for (const c of codes) {
     assert.match(c, /^EUR-[A-Z]+-\d{4}$/, c);
     const [, area, num] = c.split('-');
-    if (area !== 'API' && !GRANDFATHERED.has(c)) assert.ok(Number(num) >= 1000, `${c}: module codes start at 1000`);
+    if (area !== 'API' && !MBD_DEFINED(c)) assert.ok(Number(num) >= 1000, `${c}: module codes start at 1000`);
     assert.ok(registry[c].length > 0, `${c} has a description`);
   }
 });

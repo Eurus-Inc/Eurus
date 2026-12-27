@@ -124,3 +124,17 @@ def test_the_worker_role_starts_and_stops_on_sigterm(admin):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_the_offline_model_provider_stops_a_production_start():
+    res = run_role(
+        {
+            "EURUS_AI_ROLE": "api",
+            "EURUS_PLATFORM_ENVIRONMENT": "prod",
+            "EURUS_PLATFORM_POSTGRES_URL": "postgresql://app:secret@db.internal:5432/eurus",
+            "EURUS_PLATFORM_OIDC_ISSUER": "https://issuer.example",
+            "EURUS_PLATFORM_OIDC_JWKS_URL": "https://issuer.example/jwks",
+            "EURUS_MODEL_GATEWAY_TEST_ADAPTERS": "1",
+        }
+    )
+    assert res.returncode == 2 and "must never answer real users" in res.stderr

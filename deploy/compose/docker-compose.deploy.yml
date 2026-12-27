@@ -16,6 +16,8 @@ x-app-env: &app-env
   EURUS_PLATFORM_OBJECT_ENDPOINT: http://minio:9000
   EURUS_PLATFORM_OBJECT_ACCESS_KEY: eurus
   EURUS_PLATFORM_OBJECT_SECRET_KEY: ${MINIO_PASSWORD:?}
+  # "1" only in dev, until real model providers arrive (step 11). The AI plane refuses it in civic and prod.
+  EURUS_MODEL_GATEWAY_TEST_ADAPTERS: ${EURUS_MODEL_GATEWAY_TEST_ADAPTERS:-}
 
 services:
   web:

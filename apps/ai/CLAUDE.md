@@ -21,7 +21,9 @@ tenant, then exit, `eurus_ai/migrate.py`).
 - Routes: every route depends on `require("<action>")` (add the action to `chassis/permissions.py`) or `public()`.
   Start-up refuses a route with neither.
 - Outbound HTTP: use the shared `chassis.http` client (timeouts, safe retries, deadlines); never a client per request.
-- Only the `gateway` module imports provider SDKs. Other modules ask it for a model class.
+- Only the `gateway` module imports provider SDKs. Other modules call `gateway.chat_stream`, `chat` or `embed` with a
+  model class and a `CallContext` (never a model id); a stream always ends with one `MessageEnd` or `StreamError`.
+  Tests run on the offline `local` provider (`EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1`, set by `tests/conftest.py`).
 - Stream with Server-Sent Events; do not buffer a whole answer before sending the first token.
 - Errors: raise `Problem` (or the helpers in `chassis/errors.py`); every answer is problem+json with an `EUR-` code.
 - Logs: `logging.getLogger("eurus_ai.<area>")`; extra fields only through `extra={"fields": {...}}` from the allow-list.

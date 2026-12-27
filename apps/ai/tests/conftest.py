@@ -10,6 +10,8 @@ import os
 # Before any app module is imported: tests run with laptop defaults and drive the background work by hand.
 os.environ.setdefault("EURUS_DEV_DEFAULTS", "1")
 os.environ.setdefault("EURUS_AI_BACKGROUND_DISABLED", "1")
+# The offline `local` model provider (step 6); never allowed in civic or prod.
+os.environ.setdefault("EURUS_MODEL_GATEWAY_TEST_ADAPTERS", "1")
 
 import re
 import secrets

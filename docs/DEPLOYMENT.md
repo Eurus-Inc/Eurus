@@ -27,7 +27,9 @@ web (Caddy), control, ai-migrate, ai-api, ai-worker, PostgreSQL, Neo4j, Redis an
 `ai-migrate` is the AI plane's migrate job (decision 0015): it applies the AI tables of every tenant and exits.
 `ai-api` and `ai-worker` start only after it succeeded. The AI containers run with a read-only root file system, as
 user 10001, from an image whose Python base is pinned by digest. `ai-api` needs the same `EURUS_PLATFORM_OIDC_ISSUER`
-and `EURUS_PLATFORM_OIDC_JWKS_URL` as the control plane.
+and `EURUS_PLATFORM_OIDC_JWKS_URL` as the control plane. Until real model providers arrive (step 11), set
+`EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1` in `dev`'s `.env` so answers come from the offline `local` provider; `civic` and
+`prod` refuse to start with it (decision 0016), so there every model call fails visibly with `EUR-LLM-0001` until then.
 
 ## Pipelines
 
