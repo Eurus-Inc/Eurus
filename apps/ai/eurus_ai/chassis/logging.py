@@ -36,6 +36,17 @@ ALLOWED_FIELDS = (
     "consumer",
     "attempts",
     "role",
+    # Model calls (the gateway's usage line): ids, counts and times, never the text of a call.
+    "usage_id",
+    "model_class",
+    "deployment",
+    "purpose",
+    "outcome",
+    "input_tokens",
+    "output_tokens",
+    "latency_ms",
+    "ttft_ms",
+    "error_code",
 )
 
 _LEVEL_NAMES = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error"}

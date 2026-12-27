@@ -86,6 +86,8 @@ services:
       EURUS_AI_ROLE: api
       # Local stack only: the AI plane refuses laptop defaults unless told it is a developer machine (settings.py).
       EURUS_DEV_DEFAULTS: "1"
+      # The offline `local` model provider (step 6) until real providers arrive at step 11.
+      EURUS_MODEL_GATEWAY_TEST_ADAPTERS: "1"
       EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:eurus@postgres:5432/eurus
       EURUS_PLATFORM_REDIS_URL: redis://redis:6379/0
       EURUS_PLATFORM_NEO4J_URL: bolt://neo4j:7687
@@ -100,6 +102,8 @@ services:
       EURUS_AI_ROLE: worker
       # Local stack only: the AI plane refuses laptop defaults unless told it is a developer machine (settings.py).
       EURUS_DEV_DEFAULTS: "1"
+      # The offline `local` model provider (step 6) until real providers arrive at step 11.
+      EURUS_MODEL_GATEWAY_TEST_ADAPTERS: "1"
       EURUS_PLATFORM_POSTGRES_URL: postgresql://eurus:eurus@postgres:5432/eurus
       EURUS_PLATFORM_REDIS_URL: redis://redis:6379/0
       EURUS_PLATFORM_NEO4J_URL: bolt://neo4j:7687

@@ -75,7 +75,7 @@ async def ready(request: Request) -> dict:
 async def details(request: Request) -> dict:
     await _check(request)
     chassis = request.app.state.chassis
-    from eurus_ai.modules import MODULES  # imported here: the modules import the chassis
+    from eurus_ai.modules import MODULES, module_details  # imported here: the modules import the chassis
 
     return {
         "status": "ok",
@@ -86,4 +86,5 @@ async def details(request: Request) -> dict:
         "tenantsUnavailable": chassis.migrator.failures(),
         "outbox": await chassis.outbox.backlog(chassis.consumer_names),
         "keysAgeSeconds": chassis.keys.age_seconds() if chassis.keys else None,
+        "moduleDetails": module_details(),
     }

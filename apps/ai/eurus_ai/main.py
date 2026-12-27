@@ -16,12 +16,13 @@ from eurus_ai.chassis.middleware import RequestMiddleware
 from eurus_ai.chassis.probe import router as probe_router
 from eurus_ai.chassis.runtime import Chassis, build_chassis
 from eurus_ai.chassis.settings import Settings, get_settings
-from eurus_ai.modules import MODULES, registered_consumers
+from eurus_ai.modules import MODULES, configure_modules, registered_consumers
 
 
 def create_app(settings: Settings | None = None, chassis: Chassis | None = None) -> FastAPI:
     settings = settings or get_settings()
     chassis = chassis or build_chassis(settings)
+    configure_modules(settings)
     chassis.consumer_names = [c.name for c in registered_consumers()]
 
     @asynccontextmanager

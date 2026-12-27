@@ -38,10 +38,10 @@ control:
 	npm run dev --workspace apps/control
 
 ai:
-	cd apps/ai && EURUS_DEV_DEFAULTS=1 uv run python -m eurus_ai
+	cd apps/ai && EURUS_DEV_DEFAULTS=1 EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1 uv run python -m eurus_ai
 
 ai-worker:
-	cd apps/ai && EURUS_DEV_DEFAULTS=1 EURUS_AI_ROLE=worker uv run python -m eurus_ai
+	cd apps/ai && EURUS_DEV_DEFAULTS=1 EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1 EURUS_AI_ROLE=worker uv run python -m eurus_ai
 
 web:
 	npm run dev --workspace apps/web
