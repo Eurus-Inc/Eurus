@@ -88,6 +88,119 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/ingestion/jobs:
+    get:
+      summary: The indexing jobs of one document, newest first (step 7, decision D-7s)
+      description: >-
+        One job per indexing attempt: its stage, progress, how many runs it took, the steps with their timings, and the
+        error code if it failed. OrgAdmin, Admin and DatasetAdmin only. A document of another tenant is "not found".
+      parameters:
+        - { name: documentId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: At most 50 jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/IngestionJob' } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/ingestion/jobs/{jobId}:
+    get:
+      summary: One indexing job
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestionJob' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/ingestion/documents/{documentId}/chunks:
+    get:
+      summary: The searchable chunks of a document, in order (the chunk inspector)
+      description: >-
+        Only the ACTIVE version is shown: what retrieval searches. Keyset paging by `seq`: pass the last `seq` of the
+        previous page as `after`; `nextAfter` is null on the last page.
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: after, in: query, schema: { type: integer, minimum: -1, default: -1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: One page of chunks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextAfter]
+                properties:
+                  nextAfter: { type: [integer, 'null'] }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [seq, kind, heading, content, tokens, sectionPath, pages, overlapPrefixTokens]
+                      properties:
+                        seq: { type: integer }
+                        kind: { type: string, enum: [text, table, code] }
+                        heading: { type: string, description: 'Title > section path, embedded with the content' }
+                        content: { type: string }
+                        tokens: { type: integer, description: 'Estimated tokens of heading + content' }
+                        sectionPath: { type: array, items: { type: string } }
+                        pages:
+                          type: [object, 'null']
+                          description: PDF only
+                          properties: { from: { type: integer }, to: { type: integer } }
+                        overlapPrefixTokens: { type: integer, description: 'How much of the start repeats the previous chunk' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/ingestion/documents/{documentId}/logs:
+    get:
+      summary: What happened to a document while it was indexed (the processing log, MBD §9.10), newest first
+      description: Fixed messages and codes only; never any text of the document.
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: level, in: query, schema: { type: string, enum: [info, warn, error] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200':
+          description: Log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [ts, step, level, code, message, details, indexVersion, jobId]
+                      properties:
+                        ts: { type: string, format: date-time }
+                        step: { type: string, enum: [fetch, parse, chunk, embed, index, delete] }
+                        level: { type: string, enum: [info, warn, error] }
+                        code: { type: string, description: 'ING-... for events, EUR-ING-1001... for failures' }
+                        message: { type: string }
+                        details: { type: object }
+                        indexVersion: { type: [integer, 'null'] }
+                        jobId: { type: [string, 'null'], format: uuid }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -99,6 +212,25 @@ components:
       properties: { status: { type: string, enum: [ok] } }
     Problem:
       $ref: ../schemas/problem.schema.json
+    IngestionJob:
+      type: object
+      required: [jobId, documentId, datasetId, attempt, indexVersion, status, stage, progress, runs, chunkCount, steps,
+                 errorCode, startedAt, endedAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        attempt: { type: integer, description: "The control plane's indexing attempt this job answers" }
+        indexVersion: { type: integer }
+        status: { type: string, enum: [running, succeeded, partially_succeeded, failed, superseded, cancelled] }
+        stage: { type: [string, 'null'], enum: [fetching, parsing, chunking, embedding, indexing, null] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        runs: { type: integer, description: 'Deliveries of this attempt that started (more than 1 after a crash)' }
+        chunkCount: { type: [integer, 'null'] }
+        steps: { type: array, items: { type: object } }
+        errorCode: { type: [string, 'null'], pattern: '^EUR-[A-Z]+-[0-9]{4}$' }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
   responses:
     Problem:
       description: An RFC 9457 problem

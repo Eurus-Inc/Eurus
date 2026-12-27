@@ -2,7 +2,7 @@
 
 An adapter speaks a small, provider-neutral "chunk" language to the gateway's runner, which turns chunks into the public
 stream events, applies the time limits and writes the usage record. So every adapter (and the fake one) goes through the
-same wrapper, time limits and metering: the lesson of LiteLLM's mock responses, which use the real stream path.
+same wrapper, time limits and metering: a fake that skips the real stream path would prove nothing about it.
 """
 
 from collections.abc import AsyncIterator, Sequence

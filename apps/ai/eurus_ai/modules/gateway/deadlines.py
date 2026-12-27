@@ -1,6 +1,6 @@
 """Time limits for every model call (rule G5; MBD §12.13.1 per purpose, §5.9.5 Table B per class; decision D-6d).
 
-Three clocks for a stream, the idea DocsGPT's model layer uses:
+Three clocks for a stream:
   - first token: from opening the stream to the first piece of answer (text or tool call);
   - idle: the longest gap between two pieces. Reasoning pieces keep this clock alive, but not the first-token clock,
     so a model that "thinks" for ever without answering still runs out of first-token time;

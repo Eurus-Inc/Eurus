@@ -21,6 +21,7 @@ from eurus_ai.chassis.http import HttpClient
 from eurus_ai.chassis.keys import ResilientKeySet, StaticKey
 from eurus_ai.chassis.lifecycle import Lifecycle
 from eurus_ai.chassis.migrate import Migrator
+from eurus_ai.chassis.objectstore import LocalDiskObjectStore, ObjectStore
 from eurus_ai.chassis.outbox import Outbox
 from eurus_ai.chassis.platform_check import missing_platform_columns
 from eurus_ai.chassis.settings import Settings
@@ -50,6 +51,8 @@ class Chassis:
     outbox: Outbox
     http: HttpClient
     blocking: Blocking
+    # Uploaded files, read only (ingestion, step 7).
+    objects: ObjectStore
     # Names of the consumers this process runs (worker role), for the readiness details.
     consumer_names: list[str] = field(default_factory=list)
     # Platform columns still missing (D-5e). None until the first successful check.
@@ -110,6 +113,8 @@ def build_chassis(settings: Settings, *, keys: KeySource | None = None, worker_i
     db = Database(settings)
     migrator = Migrator(db)
     key_source = keys if keys is not None else build_keys(settings)
+    # CPU-heavy work goes to processes only in the worker role (R5): a PDF must never freeze the api.
+    blocking = Blocking(settings.threads_max, settings.processes_max if settings.role == "worker" else 0)
     return Chassis(
         settings=settings,
         db=db,
@@ -120,6 +125,6 @@ def build_chassis(settings: Settings, *, keys: KeySource | None = None, worker_i
         # The outbox asks the migrator whether a tenant's AI tables are ready before running its events (D-5f).
         outbox=Outbox(db, worker_id, migrator),
         http=HttpClient(settings.http),
-        # CPU-heavy work goes to processes only in the worker role (R5): a PDF must never freeze the api.
-        blocking=Blocking(settings.threads_max, settings.processes_max if settings.role == "worker" else 0),
+        blocking=blocking,
+        objects=LocalDiskObjectStore(settings.object_dir, blocking, settings.object_read_timeout_ms / 1000),
     )

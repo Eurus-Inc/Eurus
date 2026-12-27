@@ -150,6 +150,28 @@ class Database:
             cur = await conn.execute(query, params)
             return await cur.fetchall() if cur.description else []
 
+    async def execute_outside_transaction(self, query: Any, *, statement_timeout_ms: int | None = None) -> None:
+        """Runs ONE statement that PostgreSQL refuses inside a transaction (CREATE INDEX CONCURRENTLY, step 7).
+
+        The statement must name its tables with their schema: no tenant is pinned here, because pinning needs a
+        transaction. Only our own code builds such statements, from validated names.
+
+        `statement_timeout_ms` replaces this connection's limit for that one statement (0 = none: an index build on a
+        large table may take minutes) and puts the previous value back afterwards, so the pooled connection keeps its
+        own limit for the next user.
+        """
+        async with self.request_pool.connection() as conn:
+            if statement_timeout_ms is None:
+                await conn.execute(query)
+                return
+            row = await (await conn.execute("SELECT current_setting('statement_timeout') AS t")).fetchone()
+            previous = row["t"] if row else "0"
+            await conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{statement_timeout_ms}ms",))
+            try:
+                await conn.execute(query)
+            finally:
+                await conn.execute("SELECT set_config('statement_timeout', %s, false)", (previous,))
+
     @staticmethod
     async def pin_tenant(conn: Conn, ctx: TenantContext) -> None:
         """Pins an open transaction (for example an outbox delivery's) to a tenant, for the rest of that transaction."""

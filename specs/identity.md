@@ -8,7 +8,7 @@ In step 2 the module folder is still a skeleton. **Token validation** (a bearer 
 |---|---|
 | Signature | Verified against a JWKS URL (`EURUS_PLATFORM_OIDC_JWKS_URL`, used by Clerk or Keycloak later) or, for local work, a static public key (`EURUS_PLATFORM_JWT_PUBLIC_KEY_FILE`). Algorithms ES256 and RS256 only; `none` and HS* are rejected. |
 | Issuer | Must equal `EURUS_PLATFORM_OIDC_ISSUER` |
-| Audience | Must contain `eurus-api`. **Every token kind has its own audience** (this API: `eurus-api`; internal service tokens, widget tokens and tokens for other Eurus services each get a different one), so a token made for one service is never accepted by another (NEW-A; LibreChat's RAG token being accepted by its main API is the failure this prevents). `typ: at+jwt` and a kind claim are enforced from step 12 (D-2c). |
+| Audience | Must contain `eurus-api`. **Every token kind has its own audience** (this API: `eurus-api`; internal service tokens, widget tokens and tokens for other Eurus services each get a different one), so a token made for one service is never accepted by another (NEW-A; a side service's token being accepted by the main API is the failure this prevents). `typ: at+jwt` and a kind claim are enforced from step 12 (D-2c). |
 | Time | `exp` and `iat` required; clock skew 60 s. A token older than `EURUS_PLATFORM_MAX_TOKEN_AGE_SECONDS` (default 3600; 900 in production from step 12) by its `iat` is refused even before `exp`; an `iat` more than 60 s in the future is refused (D-2g). |
 | Required claims | `sub`, `eurus.tid`, `eurus.roles` (array). `eurus.oid` is required unless the tenant is `_platform`. |
 | Tenant | `eurus.tid` must be a valid org key, exist, be `active`, and match `eurus.oid` (checked in the database, cached for a short time) |

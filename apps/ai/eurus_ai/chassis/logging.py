@@ -47,6 +47,13 @@ ALLOWED_FIELDS = (
     "latency_ms",
     "ttft_ms",
     "error_code",
+    # Ingestion (step 7) and periodic jobs: ids and stages, never document text.
+    "document_id",
+    "dataset_id",
+    "job_id",
+    "stage",
+    "job",
+    "security",
 )
 
 _LEVEL_NAMES = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error"}

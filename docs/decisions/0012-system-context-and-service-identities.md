@@ -2,9 +2,9 @@
 Status: accepted · Date: 2026-12-22
 
 ## Context
-Workers (ingestion, step 7) and platform jobs (governance, step 20; deployment modes, step 29) must act without a signed-in user. Some of them work across tenants. If this is improvised later, the usual result is a "god" identity that can read everything. Two of the reference platforms show this:
-- **Chatwoot** admits any agent bot to its whole account.
-- **LibreChat** has a service token that its main API also accepts.
+Workers (ingestion, step 7) and platform jobs (governance, step 20; deployment modes, step 29) must act without a signed-in user. Some of them work across tenants. If this is improvised later, the usual result is a "god" identity that can read everything. Two patterns seen in comparable platforms show this:
+- an agent bot admitted to its whole account;
+- a service token that the main API also accepts.
 
 This answers D-2e and adds the least-privilege rule from the deep-dive comparison (NEW-D).
 
@@ -19,7 +19,7 @@ This answers D-2e and adds the least-privilege rule from the deep-dive compariso
    - It is issued for one audience (not `eurus-api`).
    - It is checked through the same permission table as users.
    - It is never "everything in the tenant".
-5. **No shared "internal" secret** that grants access to any tenant by putting a tenant id in the body. Dify's inner API does that; we will not.
+5. **No shared "internal" secret** that grants access to any tenant by putting a tenant id in the body.
 
 ## Consequences
 - Step 7 has a fixed shape for workers.
@@ -28,5 +28,5 @@ This answers D-2e and adds the least-privilege rule from the deep-dive compariso
 
 ## Alternatives considered
 - A superuser tenant id (for example `_system`) on a normal token: easy to misuse and easy to leak into requests.
-- An internal API key with the tenant in the body (Dify's inner API): one leaked key reaches every tenant.
-- Bot identities admitted to a whole tenant (Chatwoot): more privilege than any bot needs.
+- An internal API key with the tenant in the body: one leaked key reaches every tenant.
+- Bot identities admitted to a whole tenant: more privilege than any bot needs.

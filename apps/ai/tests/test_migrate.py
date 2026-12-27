@@ -44,7 +44,8 @@ async def test_tables_land_in_the_tenant_schema_once_with_their_checksum(client,
     m2 = Migrator(client.app.state.chassis.db)
     assert await m2.ensure_ready(org_key)
     rows = await (await admin.execute(f'SELECT module, version, checksum FROM "t_{org_key}"._ai_migrations')).fetchall()
-    assert [(r[0], r[1]) for r in rows] == [(MODULE, 1)] and len(rows[0][2]) == 64
+    ours = [r for r in rows if r[0] == MODULE]  # other modules (ingestion, step 7) have their own rows
+    assert [(r[0], r[1]) for r in ours] == [(MODULE, 1)] and len(ours[0][2]) == 64
 
 
 async def test_an_edited_script_or_a_newer_database_makes_only_that_tenant_unavailable(client, tenants, admin, module):

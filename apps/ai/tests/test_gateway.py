@@ -660,6 +660,7 @@ def test_module_configuration_keeps_a_test_gateway_and_uses_the_platform_environ
             "EURUS_PLATFORM_ENVIRONMENT": "prod",
             "EURUS_PLATFORM_POSTGRES_URL": "postgresql://a:b@db:5432/e",
             "EURUS_AI_ROLE": "worker",
+            "EURUS_PLATFORM_OBJECT_DIR": "/data/objects",
         }
     )
     with pytest.raises(SettingsError):

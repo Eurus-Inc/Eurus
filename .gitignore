@@ -13,3 +13,5 @@ __pycache__/
 .Eurus/
 # Local development signing keys (created by tools/dev-token.mjs). Never commit these.
 .dev-keys/
+# Uploaded files on a developer machine (EURUS_PLATFORM_OBJECT_DIR, default .data/objects). Never commit these.
+.data/
