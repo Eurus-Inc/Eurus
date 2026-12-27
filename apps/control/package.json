@@ -1,6 +1,7 @@
 {
   "name": "@eurus/control",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "version": "0.0.0",
   "description": "Eurus control plane: 10 modules in one NestJS application",
   "main": "dist/main.js",

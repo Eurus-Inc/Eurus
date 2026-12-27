@@ -1,6 +1,7 @@
 {
   "name": "@eurus/web",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "version": "0.0.0",
   "type": "module",
   "description": "Eurus web app and embeddable widget (two entry points)",
