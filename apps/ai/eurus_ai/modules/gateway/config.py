@@ -19,7 +19,10 @@ from eurus_ai.chassis.settings import SettingsError
 
 from .types import ModelClass
 
-PROTECTED_ENVIRONMENTS = frozenset({"prod", "prd", "production", "civic"})
+# The offline local provider answers with fake text, so it is allowed ONLY in these environments. Everything else
+# (prod, civic, staging, a typo, a different capital letter) is refused: a list of "bad" names can be got round by
+# a name nobody thought of, a list of "good" names cannot.
+LOCAL_PROVIDER_ENVIRONMENTS = frozenset({"dev", "test", "ci", "local"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,9 +41,11 @@ def load_gateway_settings(env: Mapping[str, str] | None = None, environment: str
     problems: list[str] = []
     environment = environment or env.get("EURUS_PLATFORM_ENVIRONMENT", "dev")
     test_adapters = env.get("EURUS_MODEL_GATEWAY_TEST_ADAPTERS") == "1"
-    if test_adapters and environment in PROTECTED_ENVIRONMENTS:
+    environment = environment.strip().lower()
+    if test_adapters and environment not in LOCAL_PROVIDER_ENVIRONMENTS:
         problems.append(
-            f"EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1 is not allowed when EURUS_PLATFORM_ENVIRONMENT={environment}: the "
+            f"EURUS_MODEL_GATEWAY_TEST_ADAPTERS=1 is only allowed when EURUS_PLATFORM_ENVIRONMENT is one of "
+            f'{", ".join(sorted(LOCAL_PROVIDER_ENVIRONMENTS))} (got "{environment}"): the '
             "offline local provider must never answer real users"
         )
 

@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import time
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,7 @@ from eurus_ai.chassis.tenant import TenantContext
 from eurus_ai.modules import gateway as g
 from eurus_ai.modules.gateway.adapters.local import NO_ANSWER, SCRIPTS, embed_text
 from eurus_ai.modules.gateway.config import load_gateway_settings
+from eurus_ai.modules.gateway.errors import CODES
 
 TENANT = TenantContext.for_job("acme", "0193a000-0000-7000-8000-000000000001", "test")
 SOURCES = g.source_block(
@@ -371,6 +373,28 @@ def test_local_is_refused_in_civic_and_prod_and_absent_without_the_switch():
             load_gateway_settings({"EURUS_MODEL_GATEWAY_TEST_ADAPTERS": "1", "EURUS_PLATFORM_ENVIRONMENT": env})
     off = g.Gateway(load_gateway_settings({}), g.MemorySink())
     assert off.register.routes == {} and off.register.adapters == {}
+
+
+def test_local_is_refused_in_every_environment_that_is_not_a_dev_one():
+    # The guard is an allow-list: another capital letter, stray spaces, "staging" or a typo must not get through.
+    for env in ("Prod", "PROD", "production ", " civic", "staging", "prd", "", "devv"):
+        with pytest.raises(SettingsError, match="must never answer real users"):
+            load_gateway_settings({"EURUS_MODEL_GATEWAY_TEST_ADAPTERS": "1", "EURUS_PLATFORM_ENVIRONMENT": env})
+    for env in ("dev", "Dev", "test", "ci", "local"):
+        assert load_gateway_settings({"EURUS_MODEL_GATEWAY_TEST_ADAPTERS": "1", "EURUS_PLATFORM_ENVIRONMENT": env})
+    # the platform's own value wins over the variable, and is checked the same way
+    with pytest.raises(SettingsError):
+        load_gateway_settings({"EURUS_MODEL_GATEWAY_TEST_ADAPTERS": "1"}, environment="Prod")
+
+
+def test_the_error_table_matches_the_registry_and_every_code_builds():
+    registry = json.loads((Path(__file__).resolve().parents[3] / "contracts/errors.json").read_text())
+    registered = {c for c in registry if c.startswith("EUR-LLM-")}
+    # 0017 is a note on a successful answer, not a failure, so it has no row here.
+    assert set(CODES) == registered - {"EUR-LLM-0017"}
+    for code, (status, retryable) in CODES.items():
+        err = g.GatewayError(code, "x")
+        assert (err.status, err.retryable, err.code) == (status, retryable, code)
 
 
 async def test_without_the_switch_every_call_fails_visibly():
