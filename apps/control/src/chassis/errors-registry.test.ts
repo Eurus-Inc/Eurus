@@ -21,6 +21,7 @@ const codes = Object.keys(registry);
 const MBD_DEFINED = (code: string) =>
   code === 'EUR-ORG-0409' || // MBD tenant API: organisation key already in use
   code === 'EUR-ORG-0403' || // MBD §5.9.1: disabled organisation
+  code === 'EUR-RET-0503' || // MBD §10.14: no dataset could be searched (retrieval, step 8)
   /^EUR-LLM-00\d\d$/.test(code); // MBD §12.3.12: the model gateway's catalogue
 
 function sourceFiles(dir: string, out: string[] = []): string[] {

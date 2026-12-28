@@ -201,6 +201,102 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/search:
+    post:
+      summary: Hybrid search over datasets, with a score from 0 to 1 and a reason when nothing fits (step 8, D-8t)
+      description: >-
+        Meaning search and word search in one statement per embedding space, merged by reciprocal rank fusion, scored
+        by the cosine similarity, cut at `minRelevance`, at most 4 chunks per document, in falling score order.
+        OrgAdmin, Admin, DatasetAdmin and Builder only (action `search.query`); end users search through assistants
+        (step 13). An empty answer always has a `noContextReason`; a failure is an error, never an empty answer. Every
+        limit is checked before any work. MBD §21.14.7 shape plus `noContextReason`, `datasetAvailability`,
+        `degraded` and `diagnostics`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query, datasetIds]
+              properties:
+                query:
+                  type: string
+                  description: >-
+                    1-4,000 characters after NFC and whitespace collapse, no NUL (else EUR-RET-4221; a missing query is
+                    EUR-API-0400 like any missing required field)
+                datasetIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+                  description: The datasets to search; duplicates are removed. Never "all".
+                strategy:
+                  type: string
+                  default: hybrid
+                  description: hybrid or semantic; anything else (graph, custom) is EUR-RET-4222
+                topK: { type: integer, minimum: 1, maximum: 32, description: 'Default EURUS_RETRIEVAL_TOP_K (8)' }
+                minRelevance:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: The score floor for this search; default the embedding space's own floor
+                rerank: { type: boolean, description: 'Only false: no reranker yet (true is EUR-RET-4222)' }
+                filters:
+                  type: object
+                  description: >-
+                    Only `documentIds` (1 to 100; an empty list is refused, leave it out to search every document); any
+                    other key, an empty list or more than 100 ids is EUR-RET-4223
+                  properties:
+                    documentIds: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+                include:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    text: { type: boolean, default: false, description: The whole chunk text in each result }
+                    diagnostics: { type: boolean, default: false, description: Per-result scores and the diagnostics object }
+      responses:
+        '200':
+          description: The results (possibly none, with the reason)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queryId, strategy, latencyMs, reranked, results, noContextReason, datasetAvailability,
+                           degraded, page]
+                properties:
+                  queryId: { type: string, format: uuid }
+                  strategy: { type: string, enum: [hybrid, semantic] }
+                  latencyMs: { type: integer }
+                  reranked: { type: boolean, const: false }
+                  results: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
+                  noContextReason:
+                    type: [string, 'null']
+                    enum: [no_ready_documents, no_candidates, below_threshold, null]
+                  datasetAvailability:
+                    type: object
+                    description: One entry per requested dataset id
+                    additionalProperties:
+                      type: string
+                      enum: [ready, partially_ready, indexing, empty, embedding_unavailable]
+                  degraded:
+                    type: array
+                    description: What could not be searched, for example `space_unavailable:<embeddingSpaceId>`
+                    items: { type: string }
+                  diagnostics: { type: object, description: Only with include.diagnostics }
+                  page:
+                    type: object
+                    required: [nextCursor, limit]
+                    properties:
+                      nextCursor: { type: 'null', description: Always null for now (no paging; topK is the page) }
+                      limit: { type: integer }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '504': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -231,6 +327,39 @@ components:
         errorCode: { type: [string, 'null'], pattern: '^EUR-[A-Z]+-[0-9]{4}$' }
         startedAt: { type: string, format: date-time }
         endedAt: { type: [string, 'null'], format: date-time }
+    SearchResult:
+      type: object
+      required: [rank, chunkId, documentId, datasetId, documentVersion, title, heading, sectionPath, pages, kind, score,
+                 channels, snippet]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        chunkId: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        documentVersion: { type: integer, description: "The document's content version" }
+        title: { type: string }
+        heading: { type: string, description: 'Title > section path, as embedded' }
+        sectionPath: { type: array, items: { type: string } }
+        pages:
+          type: [object, 'null']
+          description: PDF only
+          properties: { from: { type: integer }, to: { type: integer } }
+        kind: { type: string, enum: [text, table, code] }
+        score: { type: number, minimum: 0, maximum: 1, description: The cosine similarity to the question }
+        channels:
+          type: array
+          items: { type: string, enum: [vector, lexical] }
+        snippet: { type: string, description: 'At most 300 characters of plain text; never HTML' }
+        text: { type: string, description: Only with include.text }
+        scores:
+          type: object
+          description: Only with include.diagnostics. Raw channel numbers, never a relevance
+          properties:
+            similarity: { type: number }
+            denseRank: { type: [integer, 'null'] }
+            lexicalRank: { type: [integer, 'null'] }
+            lexRank: { type: [number, 'null'] }
+            rrf: { type: number }
   responses:
     Problem:
       description: An RFC 9457 problem

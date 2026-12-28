@@ -37,6 +37,7 @@ once and can never come back.
 | Delete | One transaction: tombstone (also when the delete comes first), all rows of the document removed, running job cancelled, a log line |
 | Sweep | Hourly, one replica: leftover chunk versions older than an hour removed; spaces still `building` get their index built |
 | Read API | Jobs, active chunks (keyset paging by `seq`), processing log; OrgAdmin, Admin, DatasetAdmin |
+| Retrieval views | `v_retrieval_chunks_v1` (with `overlap_chars` from migration 2, step 8 N1), `v_retrieval_vectors_v1`, `v_retrieval_datasets_v1`: the only things retrieval reads |
 
 ## Out of scope (deferred)
 

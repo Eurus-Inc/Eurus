@@ -67,5 +67,10 @@
   "EUR-LLM-0018": "Batch not possible for this class or deployment",
   "EUR-LLM-0019": "Cancelled by the caller",
   "EUR-ORG-0403": "Organization is disabled",
-  "EUR-ORG-0409": "Organization key already in use"
+  "EUR-ORG-0409": "Organization key already in use",
+  "EUR-RET-0503": "No requested dataset could be searched: the question could not be embedded in any of their embedding spaces",
+  "EUR-RET-4221": "The search query is empty, too long or not valid text",
+  "EUR-RET-4222": "The search strategy or option is not available (graph, custom, rerank)",
+  "EUR-RET-4223": "The search filter is not valid (unknown key or too many ids)",
+  "EUR-RET-5041": "The search did not finish before its deadline"
 }

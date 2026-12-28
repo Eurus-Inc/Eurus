@@ -44,6 +44,9 @@ PERMISSIONS: dict[str, Rule] = {
     "ingestion.jobs.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
     "ingestion.chunks.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
     "ingestion.logs.read": Rule("tenant", ROLE_GROUPS["datasetManagers"]),
+    # Direct search over datasets (step 8, D-8c): those who manage datasets and those who build assistants. End users
+    # search through an assistant (step 13), never a dataset directly (MBD ADR-105).
+    "search.query": Rule("tenant", (*ROLE_GROUPS["datasetManagers"], "Builder")),
 }
 
 

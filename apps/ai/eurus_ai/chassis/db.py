@@ -130,10 +130,14 @@ class Database:
     # ------------------------------------------------------------------------------------------- transactions
 
     @asynccontextmanager
-    async def tenant_tx(self, ctx: TenantContext) -> AsyncIterator[Conn]:
-        """A transaction pinned to the tenant's schema. Commits when the block ends; rolls back if it raises."""
+    async def tenant_tx(self, ctx: TenantContext, *, timeout_s: float | None = None) -> AsyncIterator[Conn]:
+        """A transaction pinned to the tenant's schema. Commits when the block ends; rolls back if it raises.
+
+        `timeout_s` bounds the wait for a free pooled connection for this one call (default: the pool's own timeout).
+        A caller with a deadline (retrieval, step 8) passes the time it has left, so a busy pool cannot outlast it.
+        """
         statements = _pin_statements(ctx.org_key)
-        async with self.request_pool.connection() as conn, conn.transaction():
+        async with self.request_pool.connection(timeout=timeout_s) as conn, conn.transaction():
             for s in statements:
                 await conn.execute(s)
             yield conn
