@@ -31,3 +31,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0015](decisions/0015-ai-chassis.md) | AI plane chassis: async Python, a lease for long event handlers, shared conformance tests |
 | [0016](decisions/0016-model-gateway.md) | Model gateway: in-process API shaped like ELA v1, one final stream event, MBD error numbers |
 | [0017](decisions/0017-ingestion.md) | Ingestion: one lease consumer, index versions behind a pointer, a killable parse child, codes from 1001 |
+| [0018](decisions/0018-retrieval.md) | Retrieval: one statement per embedding space, cosine as the one score, floors per space, no reranker yet |

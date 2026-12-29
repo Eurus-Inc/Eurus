@@ -2,6 +2,24 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-28 (step 8 retrieval, in review)
+
+Retrieval is built ([decision 0018](decisions/0018-retrieval.md), [spec](../specs/retrieval.md)): `retrieve()` for the
+orchestrator, `neighbours()` for step 9's context assembly, and `POST /api/v1/search` for dataset managers and builders.
+One SQL statement per embedding space runs the meaning search (exact up to 20,000 chunks, the space's HNSW index above)
+and the word search (strict `websearch_to_tsquery` in both keyword configurations, relaxed below 10 hits), so both see
+one snapshot. RRF chooses a pool of topK × 2; the score is the cosine in [0, 1], cut at the space's floor (or the
+request's), at most 4 chunks per document, in falling score order. An empty answer says why (`no_ready_documents`,
+`no_candidates`, `below_threshold`); a space that cannot embed the question is skipped and reported, all failing is
+`503 EUR-RET-0503`, and the 4 s deadline (1,500 ms embedding, 2,000 ms statement, a bounded pool wait) ends in
+`504 EUR-RET-5041`. Every row is checked against the scope again before it leaves. One query log row per search (30
+days). Ingestion's migration 2 adds `overlap_chars` to its chunk view; the chassis `tenant_tx` gains an optional pool
+wait. A fixed evaluation set (30 questions, recall at 8 = 1.00) and a 20,000-chunk benchmark (p95 114 ms) run with the
+tests. 417 AI tests (1 Linux-only skipped) and 277 control tests pass; 32 of 33 mutations of the key rules are caught
+(the last is equivalent). An independent review found a snippet builder that could stall the server on a long
+question, a query log write that could delay the answer past its deadline, an empty document filter that meant "all",
+an embedding cut by the deadline answering 503 instead of 504, and smaller problems; all fixed with tests.
+
 ## 2026-12-27 (step 7 ingestion, in review)
 
 Ingestion is built ([decision 0017](decisions/0017-ingestion.md), [spec](../specs/ingestion.md)): the uploaded event is

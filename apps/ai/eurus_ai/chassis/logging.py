@@ -54,6 +54,12 @@ ALLOWED_FIELDS = (
     "stage",
     "job",
     "security",
+    # Retrieval (step 8): ids, counts, the kind of search and why it was empty, never the question.
+    "query_id",
+    "search_mode",
+    "search_form",
+    "result_count",
+    "no_context_reason",
 )
 
 _LEVEL_NAMES = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error"}

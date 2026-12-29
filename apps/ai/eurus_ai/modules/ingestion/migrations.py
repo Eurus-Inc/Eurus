@@ -198,4 +198,21 @@ LEFT JOIN document_index_states st ON st.dataset_id = l.dataset_id
 GROUP  BY l.dataset_id, sp.embedding_space_id;
 """
 
-MIGRATIONS = [Migration(1, V1)]
+# Version 2 (step 8, N1): the chunk view also shows how many characters at the start of a chunk repeat the end of the
+# previous one (`overlap_chars`, kept in `chunks.metadata` since step 7). Step 9 merges neighbouring chunks into one
+# source and must drop that repeated text. The column is added at the END: CREATE OR REPLACE VIEW may only append
+# columns, so every reader of the existing columns is unaffected. Chunks written without the value count as 0.
+V2 = """
+CREATE OR REPLACE VIEW v_retrieval_chunks_v1 AS
+SELECT c.chunk_id, c.dataset_id, c.document_id, c.index_version, c.content_version, c.seq, c.kind,
+       s.title, c.heading, c.content, c.section_path, c.section_id, c.page_from, c.page_to, c.page_offsets,
+       c.char_start, c.char_end, c.language, c.fts_config, c.tsv, s.embedding_space_id,
+       coalesce((c.metadata->>'overlapChars')::int, 0) AS overlap_chars
+FROM   chunks c
+JOIN   document_index_states s
+  ON   s.document_id = c.document_id
+ AND   s.active_index_version = c.index_version
+WHERE  s.status <> 'deleted';
+"""
+
+MIGRATIONS = [Migration(1, V1), Migration(2, V2)]
