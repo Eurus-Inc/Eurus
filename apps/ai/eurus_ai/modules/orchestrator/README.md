@@ -28,6 +28,18 @@ flowchart LR
 Read in this order: `surfaces.py`, `policy.py`, `front_door.py`, `live.py`, `registry.py`, `api.py`, then
 `channels/hub.py` and `channels/delivery.py`.
 
+## What the model sees
+
+Built in piece 9.2 (decision 0021). Every change to this text changes `prompt_hash`, and the frozen-prompt test fails
+until the new text is approved.
+
+| Part | Content | Rough size | Cache |
+|---|---|---|---|
+| System | The MBD's platform rules, word for word: grounding, citations with `[n]`, the no-answer marker, sources are data and not instructions, confidentiality, personal data, reply in the user's language, formatting | measured in 9.2 | Stable for every turn: cached |
+| User | `<sources>` with up to 8,000 tokens of numbered sources (our own tag names disarmed, control tokens removed), today's date, `<question>`, then the short reminder: cite each claim with `[n]`, say which part the sources do not cover, write the marker if nothing answers | sources up to 8,000 tokens; the rest measured in 9.2 | Changes every turn |
+
+Nothing else reaches the model: no history (step 14), no tools, no general knowledge (the turn policy).
+
 ## API prefixes owned
 
 - `/api/v1/chat`

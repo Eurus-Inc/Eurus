@@ -715,15 +715,14 @@ def test_every_chat_route_is_in_the_contract():
         for m in r.methods
     }
     declared = {(p, m) for p, ops in spec["paths"].items() for m in ops if p.startswith("/api/v1/chat")}
-    assert (
-        routes
-        == declared
-        == {
-            ("/api/v1/chat/conversations/{conversationId}/turns", "post"),
-            ("/api/v1/chat/turns/{turnId}/events", "get"),
-            ("/api/v1/chat/turns/{turnId}:cancel", "post"),
-        }
-    )
+    # Contract first (piece 9.0): a declared route not built yet is listed here with the piece that builds it.
+    not_built_yet = {("/api/v1/chat/turns/{turnId}", "get")}  # piece 9.1, with the turn trace
+    assert routes == declared - not_built_yet
+    assert routes == {
+        ("/api/v1/chat/conversations/{conversationId}/turns", "post"),
+        ("/api/v1/chat/turns/{turnId}/events", "get"),
+        ("/api/v1/chat/turns/{turnId}:cancel", "post"),
+    }
 
 
 async def test_the_json_result_matches_the_contract(client, signer, org, rt):
@@ -735,7 +734,12 @@ async def test_the_json_result_matches_the_contract(client, signer, org, rt):
     r = await _ask(client, _token(signer, org, channel="api"), accept="application/json")
     spec = yaml.safe_load((REPO / "contracts/openapi/ai.yaml").read_text())
     schema = spec["components"]["schemas"]["TurnResult"]
-    assert set(schema["required"]) <= set(r.json()) <= set(schema["properties"])
+    body = r.json()
+    assert set(body) <= set(schema["properties"])
+    # Contract first (piece 9.0): fields the contract requires that the entry layer does not send yet, each with the
+    # piece that adds it. The list must only shrink.
+    pending = {"protocol", "noAnswerReason", "persistence", "textSha256"}  # 9.1 (protocol, persistence), 9.3, 9.4
+    assert set(schema["required"]) - set(body) == pending
     for code in (errors.SURFACE_REFUSED, errors.USER_LIMIT, errors.SESSION_QUEUE_FULL, errors.NOT_BUILT):
         assert code in json.loads((REPO / "contracts/errors.json").read_text())
 

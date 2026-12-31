@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eurus.example/schemas/events/eurus.chat.turn.completed.v1.json",
+  "title": "eurus.chat.turn.completed.v1 data",
+  "description": "A chat turn ended, however it ended. Published by the orchestrator in the same transaction as the turn trace update (decision 0021, D-9p); consumed by evaluation (step 16) and analytics (step 22). Ids, statuses, counts and timings only: never the question, the answer, a title or a snippet.",
+  "type": "object",
+  "required": [
+    "turnId",
+    "conversationId",
+    "assistantMessageId",
+    "surface",
+    "protocol",
+    "status",
+    "answerStatus",
+    "finishReason",
+    "noAnswerReason",
+    "stopCause",
+    "persistence",
+    "citations",
+    "invalidMarkers",
+    "retrievedContexts",
+    "ttftMs",
+    "totalMs",
+    "usage"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "turnId": { "type": "string", "format": "uuid" },
+    "conversationId": { "type": "string", "format": "uuid" },
+    "assistantMessageId": { "type": "string", "format": "uuid" },
+    "surface": { "type": "string", "enum": ["web", "api", "playground", "external", "widget"] },
+    "protocol": { "type": "integer", "minimum": 1 },
+    "status": { "type": "string", "enum": ["completed", "failed", "cancelled", "lost"] },
+    "answerStatus": { "type": ["string", "null"], "enum": ["answered", "no_answer", "refused", null] },
+    "finishReason": {
+      "type": ["string", "null"],
+      "enum": ["stop", "length", "truncated", "no_answer", "refusal", "content_filter", "cancelled", "conversation_deleted", null]
+    },
+    "noAnswerReason": { "type": ["string", "null"], "enum": ["no_context", "datasets_unavailable", "model_abstained", null] },
+    "stopCause": {
+      "type": ["string", "null"],
+      "enum": ["user", "client_disconnected", "shutdown", "deadline", "lease_lost", "conversation_deleted", null]
+    },
+    "persistence": { "type": "string", "enum": ["saved", "unconfirmed", "superseded"] },
+    "errorCode": { "type": ["string", "null"], "pattern": "^EUR-[A-Z]+-[0-9]{4}$" },
+    "citations": { "type": "integer", "minimum": 0, "description": "Sources cited in the answer" },
+    "invalidMarkers": { "type": "integer", "minimum": 0, "description": "Markers removed because no such source existed" },
+    "retrievedContexts": { "type": "integer", "minimum": 0, "description": "Chunks the search returned" },
+    "ttftMs": { "type": ["integer", "null"], "minimum": 0 },
+    "totalMs": { "type": "integer", "minimum": 0 },
+    "usage": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "inputTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 },
+        "estimated": { "type": "boolean" }
+      }
+    }
+  }
+}

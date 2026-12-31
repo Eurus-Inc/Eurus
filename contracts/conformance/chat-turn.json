@@ -1,0 +1,703 @@
+{
+  "description": "Example turns of the chat stream, protocol 1 (decision 0021, L13). The AI plane's tests check every frame against contracts/openapi/ai.yaml and the stream rules; the web app's tests (step 17) read the same file, so both sides keep to one shape. Each frame is one SSE event: id, event and the data object.",
+  "protocol": 1,
+  "cases": [
+    {
+      "name": "answered",
+      "description": "A grounded answer with one citation, saved.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "New employees receive 20 days of annual leave "
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "delta",
+          "data": {
+            "text": "in their first year [1]."
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:6",
+          "event": "citation",
+          "data": {
+            "marker": 1,
+            "contextId": "0193a1c2-0000-7000-8000-00000000c001",
+            "documentId": "0193a1c2-0000-7000-8000-00000000d101",
+            "datasetId": "0193a1c2-0000-7000-8000-00000000d001",
+            "documentVersion": 1,
+            "title": "Leave policy 2026",
+            "uri": null,
+            "page": 3,
+            "pages": {
+              "from": 3,
+              "to": 4
+            },
+            "section": "Annual leave > Carry-over",
+            "snippet": "New employees receive 20 days of annual leave in their first year.",
+            "score": 0.71,
+            "sourceType": "document",
+            "indexedAt": null
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:7",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": "answered",
+            "finishReason": "stop",
+            "noAnswerReason": null,
+            "stopCause": null,
+            "groundedness": null,
+            "citations": 1,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 21,
+              "estimated": false
+            },
+            "latencyMs": {
+              "ttft": 412,
+              "total": 930
+            },
+            "persistence": "saved",
+            "textSha256": "b31183adc5f8198ce6e2fa044158a3f1435b36b4047f320ee1ad5819adb1cc5c",
+            "textLength": 70,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "no_answer_without_a_model_call",
+      "description": "The search found nothing relevant: the fixed no-answer text, no model call.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "delta",
+          "data": {
+            "text": "I couldn't find information about that in the sources available to me. Could you rephrase your question, or ask about something else?"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": "no_answer",
+            "finishReason": "no_answer",
+            "noAnswerReason": "no_context",
+            "stopCause": null,
+            "groundedness": null,
+            "citations": 0,
+            "invalidMarkers": 0,
+            "usage": null,
+            "latencyMs": {
+              "ttft": 61,
+              "total": 64
+            },
+            "persistence": "saved",
+            "textSha256": "31e2e56e778f9bff983eb5225fb78dc38a67189f57ebed472920784c56a12ba4",
+            "textLength": 133,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "late_no_answer_retracts",
+      "description": "The model wrote some text, then the no-answer marker: everything shown is replaced.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "The policy does not say exactly, but"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "retract",
+          "data": {
+            "reason": "no_answer",
+            "replacementText": "I couldn't find information about that in the sources available to me. Could you rephrase your question, or ask about something else?"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:6",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": "no_answer",
+            "finishReason": "no_answer",
+            "noAnswerReason": "model_abstained",
+            "stopCause": null,
+            "groundedness": null,
+            "citations": 0,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 21,
+              "estimated": false
+            },
+            "latencyMs": {
+              "ttft": 412,
+              "total": 930
+            },
+            "persistence": "saved",
+            "textSha256": "31e2e56e778f9bff983eb5225fb78dc38a67189f57ebed472920784c56a12ba4",
+            "textLength": 133,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "stopped_by_the_user",
+      "description": "Stop during generation: the text released so far is kept.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "New employees receive 20 days of annual leave "
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": null,
+            "finishReason": "cancelled",
+            "noAnswerReason": null,
+            "stopCause": "user",
+            "groundedness": null,
+            "citations": 0,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 9,
+              "estimated": true
+            },
+            "latencyMs": {
+              "ttft": 405,
+              "total": 2210
+            },
+            "persistence": "saved",
+            "textSha256": "2f1cd74b3bf149d169bd5793929eb773f183686934c48819834e9fa766c68970",
+            "textLength": 46,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "model_failed_after_text",
+      "description": "The model failed after some text was shown; the failed answer is saved with that text.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "New employees receive 20 days of annual leave "
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "error",
+          "data": {
+            "type": "urn:eurus:error:EUR-CHAT-5041",
+            "title": "Service Unavailable",
+            "status": 503,
+            "detail": "No model could write the answer",
+            "instance": "/api/v1/chat/turns/0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "code": "EUR-CHAT-5041",
+            "requestId": "req-0001",
+            "retryable": true,
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "persistence": "saved",
+            "stopCause": null,
+            "retryAfterSeconds": 5
+          }
+        }
+      ]
+    },
+    {
+      "name": "conversation_deleted_mid_answer",
+      "description": "The conversation was deleted while the answer was written: nothing is saved, and the stream ends calmly.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "New employees receive 20 days of annual leave "
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": null,
+            "finishReason": "conversation_deleted",
+            "noAnswerReason": null,
+            "stopCause": "conversation_deleted",
+            "groundedness": null,
+            "citations": 0,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 21,
+              "estimated": false
+            },
+            "latencyMs": {
+              "ttft": 412,
+              "total": 930
+            },
+            "persistence": "superseded",
+            "textSha256": "2f1cd74b3bf149d169bd5793929eb773f183686934c48819834e9fa766c68970",
+            "textLength": 46,
+            "replayed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "save_unconfirmed",
+      "description": "The answer was shown but its save could not be confirmed: the conversation stays locked a little longer.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "status",
+          "data": {
+            "stage": "retrieving",
+            "label": "Searching your sources"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:3",
+          "event": "status",
+          "data": {
+            "stage": "generating",
+            "label": "Writing the answer"
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:4",
+          "event": "delta",
+          "data": {
+            "text": "New employees receive 20 days of annual leave in their first year [1]."
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:5",
+          "event": "citation",
+          "data": {
+            "marker": 1,
+            "contextId": "0193a1c2-0000-7000-8000-00000000c001",
+            "documentId": "0193a1c2-0000-7000-8000-00000000d101",
+            "datasetId": "0193a1c2-0000-7000-8000-00000000d001",
+            "documentVersion": 1,
+            "title": "Leave policy 2026",
+            "uri": null,
+            "page": 3,
+            "pages": {
+              "from": 3,
+              "to": 4
+            },
+            "section": "Annual leave > Carry-over",
+            "snippet": "New employees receive 20 days of annual leave in their first year.",
+            "score": 0.71,
+            "sourceType": "document",
+            "indexedAt": null
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:6",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": "answered",
+            "finishReason": "stop",
+            "noAnswerReason": null,
+            "stopCause": null,
+            "groundedness": null,
+            "citations": 1,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 21,
+              "estimated": false
+            },
+            "latencyMs": {
+              "ttft": 412,
+              "total": 930
+            },
+            "persistence": "unconfirmed",
+            "textSha256": "b31183adc5f8198ce6e2fa044158a3f1435b36b4047f320ee1ad5819adb1cc5c",
+            "textLength": 70,
+            "replayed": false,
+            "retryAfterSeconds": 40
+          }
+        }
+      ]
+    },
+    {
+      "name": "finished_turn_asked_again",
+      "description": "A retry of a turn that already ended: no text is replayed; the client reads the turn.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": "0193a1c2-9cff-7000-9b02-77d1e4c0aa10",
+            "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "assistantVersion": null,
+            "variantIndex": 1,
+            "traceId": "8a1f2c3d4e5f6a7b",
+            "replayed": true
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "turn.completed",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+            "answerStatus": "answered",
+            "finishReason": "stop",
+            "noAnswerReason": null,
+            "stopCause": null,
+            "groundedness": null,
+            "citations": 1,
+            "invalidMarkers": 0,
+            "usage": {
+              "inputTokens": 812,
+              "outputTokens": 21,
+              "estimated": false
+            },
+            "latencyMs": {
+              "ttft": 412,
+              "total": 930
+            },
+            "persistence": "saved",
+            "textSha256": "b31183adc5f8198ce6e2fa044158a3f1435b36b4047f320ee1ad5819adb1cc5c",
+            "textLength": 70,
+            "replayed": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "placeholder_runner",
+      "description": "As the entry layer ships, before piece 9.4: the turn starts, then ends honestly.",
+      "frames": [
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
+          "event": "turn.started",
+          "data": {
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+            "surface": "web",
+            "protocol": 1,
+            "userMessageId": null,
+            "assistantMessageId": null,
+            "assistantVersion": null,
+            "variantIndex": null,
+            "traceId": null,
+            "replayed": false
+          }
+        },
+        {
+          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
+          "event": "error",
+          "data": {
+            "type": "urn:eurus:error:EUR-CHAT-5030",
+            "title": "Service Unavailable",
+            "status": 503,
+            "detail": "Answering is not available on this server yet",
+            "instance": "/api/v1/chat/turns/0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "code": "EUR-CHAT-5030",
+            "requestId": "req-0001",
+            "retryable": false,
+            "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+            "persistence": "superseded"
+          }
+        }
+      ]
+    }
+  ],
+  "jsonResult": {
+    "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+    "surface": "api",
+    "protocol": 1,
+    "status": "completed",
+    "answerStatus": "answered",
+    "finishReason": "stop",
+    "noAnswerReason": null,
+    "text": "New employees receive 20 days of annual leave in their first year [1].",
+    "citations": [
+      {
+        "marker": 1,
+        "contextId": "0193a1c2-0000-7000-8000-00000000c001",
+        "documentId": "0193a1c2-0000-7000-8000-00000000d101",
+        "datasetId": "0193a1c2-0000-7000-8000-00000000d001",
+        "documentVersion": 1,
+        "title": "Leave policy 2026",
+        "uri": null,
+        "page": 3,
+        "pages": {
+          "from": 3,
+          "to": 4
+        },
+        "section": "Annual leave > Carry-over",
+        "snippet": "New employees receive 20 days of annual leave in their first year.",
+        "score": 0.71,
+        "sourceType": "document",
+        "indexedAt": null
+      }
+    ],
+    "persistence": "saved",
+    "textSha256": "b31183adc5f8198ce6e2fa044158a3f1435b36b4047f320ee1ad5819adb1cc5c",
+    "replayed": false
+  },
+  "completedEvent": {
+    "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+    "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+    "assistantMessageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+    "surface": "web",
+    "protocol": 1,
+    "status": "completed",
+    "answerStatus": "answered",
+    "finishReason": "stop",
+    "noAnswerReason": null,
+    "stopCause": null,
+    "persistence": "saved",
+    "errorCode": null,
+    "citations": 1,
+    "invalidMarkers": 0,
+    "retrievedContexts": 8,
+    "ttftMs": 412,
+    "totalMs": 930,
+    "usage": {
+      "inputTokens": 812,
+      "outputTokens": 21,
+      "estimated": false
+    }
+  }
+}

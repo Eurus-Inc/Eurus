@@ -2,6 +2,15 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-31 (step 9 piece 9.0: the chat contract, in review)
+
+The contract for step 9 is written before any of its code ([decision 0021](decisions/0021-step-9-grounded-turn.md),
+[spec](../specs/orchestrator.md)). The stream's seven events and their data, the JSON result, `GET /api/v1/chat/turns/{turnId}`,
+`eurus.chat.turn.completed.v1`, five more EUR-CHAT codes, and the conversation store's additions (a writer token on the
+lease, heartbeat outcomes, the text so far, read-time expiry, richer citations). Every terminal event says how the save
+ended (saved, unconfirmed, superseded). Nine example turns in `contracts/conformance/chat-turn.json` are checked against
+the contract by a new test.
+
 ## 2026-12-31 (orchestrator entry points, in review)
 
 The orchestrator's entry layer is built ([decision 0020](decisions/0020-orchestrator-entry-points.md),
