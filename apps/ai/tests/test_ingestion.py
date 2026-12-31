@@ -819,7 +819,11 @@ async def test_the_worker_runs_periodic_jobs_under_their_lock(client):
     from eurus_ai.modules import registered_jobs
     from eurus_ai.worker import Worker
 
-    assert [j.name for j in registered_jobs()] == ["ingestion.sweep", "retrieval.querylog_retention"]
+    assert [j.name for j in registered_jobs()] == [
+        "ingestion.sweep",
+        "retrieval.querylog_retention",
+        "orchestrator.delivery_retention",
+    ]
     chassis = client.app.state.chassis
     ran = asyncio.Event()
 

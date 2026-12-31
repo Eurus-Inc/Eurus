@@ -297,6 +297,98 @@ paths:
         '500': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
         '504': { $ref: '#/components/responses/Problem' }
+  /api/v1/chat/conversations/{conversationId}/turns:
+    post:
+      summary: Ask a question in a conversation; the answer is streamed or returned whole (decision 0020)
+      description: >-
+        The entry point for the web app and API callers (MBD §17.5). The surface is the token's `eurus.ctx` claim
+        (default `api`), never the body: `web` and `api` may ask here; `playground`, `external` and `widget` are listed
+        and refused with EUR-CHAT-4031 until their steps; any other channel is EUR-CHAT-4031. `Accept` picks the
+        delivery: `text/event-stream` for the stream (every surface), `application/json` for the whole result (`api`
+        only); anything else is EUR-API-0415. One answer at a time per conversation (EUR-CHAT-4091 with
+        `activeTurnId`); a retry with the same Idempotency-Key joins the running turn, the same key with another
+        question is EUR-API-0422. At most 3 answers running per person (EUR-CHAT-4291), 32 per organization (EUR-CHAT-4294)
+        and 64 per process (503).
+        Until the answer pipeline is built (step 9 piece 9.4) every turn ends with the `error` event EUR-CHAT-5030.
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+          description: The client's id for this question; a retry with the same key joins the same turn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TurnRequest' }
+      responses:
+        '200':
+          description: >-
+            The stream, or the whole result. A stream starts with `retry: 3000`, then events with `id: <turnId>:<seq>`
+            (gap-free from 1) and one line of JSON each, a `: ping` after 15 s with nothing new, and ends with exactly
+            one `turn.completed` or `error`. Events: `turn.started`, `status`, `delta`, `citation`, `retract`,
+            `turn.completed`, `error` (a problem object); a client ignores names it does not know. Header
+            X-Eurus-Turn-Id names the turn.
+          headers:
+            X-Eurus-Turn-Id: { schema: { type: string, format: uuid } }
+          content:
+            text/event-stream:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/TurnResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '504': { $ref: '#/components/responses/Problem' }
+  /api/v1/chat/turns/{turnId}/events:
+    get:
+      summary: Reconnect to a turn's stream (decision 0020)
+      description: >-
+        Every event after `Last-Event-ID: <turnId>:<seq>` (all of them without it), then the live ones. Only the person
+        who started the turn; anyone else, an unknown turn, or one that ended more than 600 s ago (or ran in another
+        process) gets 404 EUR-CHAT-4041: then read the stored answer.
+      parameters:
+        - { name: turnId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: The stream, as for POST turns
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/chat/turns/{turnId}:cancel:
+    post:
+      summary: Stop a turn (decision 0020)
+      description: >-
+        Only the person who started it (anyone else gets 404). A running turn ends with `turn.completed` and
+        `finishReason: cancelled`; a queued one is cancelled at once; a turn that has already ended is left as it was
+        and its end is returned.
+      parameters:
+        - { name: turnId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Stop accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [turnId, status]
+                properties:
+                  turnId: { type: string, format: uuid }
+                  status: { type: string, enum: [cancelling, cancelled, completed, failed] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -360,6 +452,48 @@ components:
             lexicalRank: { type: [integer, 'null'] }
             lexRank: { type: [number, 'null'] }
             rrf: { type: number }
+    TurnRequest:
+      type: object
+      additionalProperties: false
+      required: [input]
+      description: Every other option of MBD §21.14.1 is refused (EUR-API-0400) until the step that builds it
+      properties:
+        input:
+          type: object
+          additionalProperties: false
+          required: [text]
+          properties:
+            text:
+              type: string
+              description: 1-32,000 characters after NFC and trimming (EUR-CHAT-4001 empty, EUR-CHAT-4002 too long)
+        options:
+          type: object
+          additionalProperties: false
+          properties:
+            cancelOnDisconnect:
+              type: boolean
+              default: false
+              description: Stop the turn when the last reader of its stream leaves; otherwise it goes on and is saved
+            locale: { type: string, maxLength: 35 }
+        client:
+          type: object
+          additionalProperties: false
+          properties:
+            channel: { type: string, maxLength: 32, description: 'Optional; must equal the token''s channel claim' }
+            clientTurnId: { type: string, format: uuid, description: Optional; must equal the Idempotency-Key }
+            timezone: { type: string, maxLength: 64 }
+            appVersion: { type: string, maxLength: 64 }
+    TurnResult:
+      type: object
+      required: [turnId, surface, status, answerStatus, finishReason, text, citations]
+      properties:
+        turnId: { type: string, format: uuid }
+        surface: { type: string, enum: [web, api, playground, external, widget] }
+        status: { type: string, enum: [completed, cancelled] }
+        answerStatus: { type: [string, 'null'] }
+        finishReason: { type: [string, 'null'] }
+        text: { type: string, description: The released answer text }
+        citations: { type: array, items: { type: object } }
   responses:
     Problem:
       description: An RFC 9457 problem

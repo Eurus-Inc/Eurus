@@ -2,6 +2,16 @@
 
 Newest first. One entry per working session or milestone. Planned work is in [BUILD-PLAN.md](BUILD-PLAN.md).
 
+## 2026-12-31 (orchestrator entry points, in review)
+
+The orchestrator's entry layer is built ([decision 0020](decisions/0020-orchestrator-entry-points.md),
+[spec](../specs/orchestrator.md)): one front door for every surface, with the surface taken from the token (never the
+body) and a turn policy chosen by code. Entry points: the chat route (`POST /api/v1/chat/conversations/{id}/turns`,
+streamed or returned as JSON for API callers), reconnect and Stop; `run_turn` in process (evaluation); and messaging
+scaffolding (adapter interface, hub, Markdown-safe splitting, the `chat_deliveries` delivery ledger with retries and
+recovery, a loopback adapter). Limits, the busy rule (reject or queue) and exactly one terminal event per turn. The
+answer pipeline is a placeholder that ends every turn with EUR-CHAT-5030 until step 9's pieces replace it.
+
 ## 2026-12-28 (step 8 retrieval, in review)
 
 Retrieval is built ([decision 0018](decisions/0018-retrieval.md), [spec](../specs/retrieval.md)): `retrieve()` for the
