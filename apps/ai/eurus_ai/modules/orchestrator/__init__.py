@@ -33,6 +33,7 @@ from .channels import (
 )
 from .channels.ledger import sweep as _sweep_deliveries
 from .front_door import cancel_turn, run_turn, start_turn
+from .front_door import shutdown as _shutdown
 from .live import LiveTurn
 from .migrations import MIGRATIONS
 from .policy import TurnPolicy, resolve_policy
@@ -52,7 +53,8 @@ register_tenant_migrations("orchestrator", MIGRATIONS)
 
 
 async def _sweep(chassis) -> dict[str, int]:
-    return await _sweep_deliveries(chassis, runtime.current().settings.delivery_retention_days)
+    s = runtime.current().settings
+    return await _sweep_deliveries(chassis, s.delivery_retention_days, s.delivery_stale_after_s)
 
 
 def _jobs() -> list[PeriodicJob]:
@@ -74,6 +76,12 @@ def configure_module(platform_settings=None) -> None:
 def bind(chassis) -> None:
     """Start-up hook: the process's database and lifecycle (shutting down refuses new turns)."""
     runtime.bind(chassis)
+
+
+async def stop() -> None:
+    """Shutdown hook, before the database closes: queued turns end, running turns are stopped and get
+    EURUS_ORCHESTRATOR_SHUTDOWN_WAIT_SEC to end their logs."""
+    await _shutdown(runtime.current().settings.shutdown_wait_s)
 
 
 __all__ = [

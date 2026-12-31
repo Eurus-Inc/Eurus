@@ -422,6 +422,58 @@ async def test_every_turn_ends_with_exactly_one_terminal_event(org, rt, runner, 
     assert rt.registry.live_count() == 0
 
 
+async def test_a_timeout_inside_the_runner_is_not_the_hard_timeout(org, rt):
+    rt.runner = ScriptRunner(fail=TimeoutError())
+    result = await orchestrator.run_turn(
+        _caller(org), orchestrator.TurnRequest(surface=orchestrator.Surface.API, text="q", session_key="s")
+    )
+    assert result.status == "failed" and result.problem["code"] == errors.UNEXPECTED
+
+
+async def test_a_stop_before_the_turn_first_runs_still_ends_it(org, rt):
+    rt.runner = ScriptRunner()
+    request = orchestrator.TurnRequest(surface=orchestrator.Surface.WEB, text="q", session_key="s")
+    turn = await front_door.start_turn(_caller(org), request)
+    front_door.cancel_turn(turn, "user")  # no await in between: the task has not taken its first step
+    await asyncio.wait_for(turn.wait_done(), 2)
+    assert turn.result().status == "cancelled"
+    assert rt.registry.live_count() == 0
+    again = await front_door.start_turn(_caller(org), request)  # the session is free again
+    await asyncio.wait_for(again.wait_done(), 2)
+
+
+async def test_cancelling_a_queued_turn_keeps_the_running_ones_counted(org, rt):
+    gate = asyncio.Event()
+    rt.runner = ScriptRunner(gate=gate)
+    caller = _caller(org, user="customer-1")
+    request = orchestrator.TurnRequest(surface=orchestrator.Surface.MESSAGING, text="q", session_key="chat")
+    running = await front_door.start_turn(caller, request)
+    queued = await front_door.start_turn(caller, request)
+    assert queued.state == "queued"
+    assert front_door.cancel_turn(queued, "user") == "cancelled"
+    assert rt.registry._per_user[(org[0], "customer-1")] == 1  # the running turn still counts
+    gate.set()
+    await asyncio.wait_for(running.wait_done(), 2)
+    await asyncio.sleep(0)
+    assert (org[0], "customer-1") not in rt.registry._per_user
+
+
+async def test_shutdown_ends_queued_and_running_turns(client, org, rt):
+    from eurus_ai.chassis.lifecycle import Lifecycle
+
+    rt.chassis = dataclasses.replace(client.app.state.chassis, lifecycle=Lifecycle())  # never drain the shared one
+    rt.runner = ScriptRunner(gate=asyncio.Event())  # never opens
+    caller = _caller(org, user="customer-1")
+    request = orchestrator.TurnRequest(surface=orchestrator.Surface.MESSAGING, text="q", session_key="chat")
+    running = await front_door.start_turn(caller, request)
+    queued = await front_door.start_turn(caller, request)
+    await asyncio.sleep(0)
+    await asyncio.wait_for(front_door.shutdown(2), 5)
+    assert running.result().status == "cancelled"
+    assert queued.result().status == "failed" and queued.result().problem["status"] == 503
+    assert rt.registry.live_count() == 0 and rt.chassis.lifecycle.draining
+
+
 async def test_a_turn_past_its_hard_timeout_fails(org, rt):
     rt.settings = dataclasses.replace(rt.settings, turn_hard_timeout_s=0.05)
     rt.runner = ScriptRunner(gate=asyncio.Event())  # never opens
@@ -476,7 +528,7 @@ async def channel(org, rt):
     hub.register(binding, adapter)
     await hub.start()
     yield hub, adapter, binding
-    await hub.stop()
+    await hub.stop(timeout_s=2)  # bounded: a failed test that left a turn waiting must not hang the run
 
 
 def _msg(text="How many days of leave?", chat="chat-1", sender="+440000000001", **kw):
@@ -617,7 +669,82 @@ async def test_a_final_refusal_is_not_retried_and_stops_the_later_parts(channel,
     assert len(adapter.attempts) == 1 and adapter.sent == []
     rows = await _rows(admin, org)
     assert rows[0][2:6] == ("abandoned", 1, "", "forbidden")
-    assert all(r[2] == "pending" for r in rows[1:])
+    # The later parts are given up with it, at once: nothing can send them later, not even a restart.
+    assert len(rows) > 1 and all(r[2] == "abandoned" and r[4] == "" for r in rows[1:])
+
+
+async def test_after_a_give_up_a_restart_sends_none_of_that_reply(channel, rt, admin, org):
+    hub, adapter, binding = channel
+    rt.runner = ScriptRunner(deltas=(" ".join(f"word{i}" for i in range(80)),))
+    adapter.fail_next(SEND(False, error_kind="forbidden"))
+    await hub.receive("loopback", "acct-1", _msg())
+    await asyncio.wait_for(hub.idle(), 10)
+    attempts = len(adapter.attempts)
+    restarted = orchestrator.ChannelHub()
+    restarted.register(binding, adapter)
+    assert await restarted.start() == 0
+    assert len(adapter.attempts) == attempts
+    assert {r[2] for r in await _rows(admin, org)} == {"abandoned"}
+
+
+async def test_a_platform_asking_for_a_long_wait_gets_the_part_given_up(channel, rt, admin, org):
+    hub, adapter, _ = channel
+    rt.runner = ScriptRunner(deltas=("Twenty days.",))
+    adapter.fail_next(SEND(False, error_kind="rate_limited", retry_after_s=86_400))
+    await hub.receive("loopback", "acct-1", _msg())
+    await asyncio.wait_for(hub.idle(), 5)  # never sleeps for a day
+    assert len(adapter.attempts) == 1
+    assert [r[2:6] for r in await _rows(admin, org)] == [("abandoned", 1, "", "rate_limited")]
+
+
+async def test_a_send_that_hangs_counts_as_uncertain(channel, rt):
+    hub, adapter, _ = channel
+    rt.settings = dataclasses.replace(rt.settings, delivery_send_timeout_s=0.05)
+    rt.runner = ScriptRunner(deltas=("Twenty days.",))
+    real_send, calls = adapter.send, []
+
+    async def hang_once(chat_id, content, reply_to=None):
+        calls.append(content)
+        if len(calls) == 1:
+            await asyncio.Event().wait()  # never answers
+        return await real_send(chat_id, content, reply_to)
+
+    adapter.send = hang_once
+    await hub.receive("loopback", "acct-1", _msg())
+    await asyncio.wait_for(hub.idle(), 5)
+    assert calls == ["Twenty days.", delivery.DUPLICATE_NOTE + "Twenty days."]
+
+
+async def test_a_message_delivered_twice_is_answered_once(channel, rt):
+    hub, adapter, _ = channel
+    rt.runner = ScriptRunner(deltas=("Twenty days.",))
+    message = _msg()
+    assert await hub.receive("loopback", "acct-1", message) == "started"
+    assert await hub.receive("loopback", "acct-1", message) == "dropped"
+    await asyncio.wait_for(hub.idle(), 10)
+    assert await hub.receive("loopback", "acct-1", message) == "dropped"  # also after the reply went out
+    assert rt.runner.questions == ["How many days of leave?"]
+    assert [c for _, c, _ in adapter.sent] == ["Twenty days."]
+
+
+async def test_a_too_long_message_is_told_so(channel, rt):
+    hub, adapter, _ = channel
+    assert await hub.receive("loopback", "acct-1", _msg("x" * 40_000)) == "refused"
+    assert [c for _, c, _ in adapter.sent] == [hub_module.TEXT_TOO_LONG]
+
+
+async def test_one_account_that_fails_to_start_does_not_stop_the_others(client, org, rt):
+    class Broken(orchestrator.LoopbackAdapter):
+        async def connect(self) -> bool:
+            raise ConnectionError("down")
+
+    ctx = TenantContext.for_job(org[0], org[1], "channel")
+    good = orchestrator.LoopbackAdapter()
+    hub = orchestrator.ChannelHub()
+    hub.register(orchestrator.ChannelBinding("loopback", "acct-broken", ctx), Broken())
+    hub.register(orchestrator.ChannelBinding("loopback", "acct-good", ctx), good)
+    assert await hub.start() == 0
+    assert good.connected
 
 
 async def test_too_many_failures_abandon_the_part(channel, rt, admin, org):
@@ -686,7 +813,7 @@ async def test_the_sweep_deletes_old_closed_rows_only(client, org, rt, admin):
         f"UPDATE \"t_{org[0]}\".chat_deliveries SET updated_at = now() - interval '8 days' WHERE delivery_id = ANY(%s)",
         ([rows[0].delivery_id, rows[2].delivery_id],),
     )
-    report = await ledger.sweep(client.app.state.chassis, 7)
+    report = await ledger.sweep(client.app.state.chassis, 7, 86_400)
     assert report["deletedDeliveries"] >= 1
     cur = await admin.execute(f'SELECT delivery_id::text FROM "t_{org[0]}".chat_deliveries ORDER BY created_at')
     # The old delivered row is gone; the new delivered one and the old OPEN one stay.
@@ -768,6 +895,26 @@ async def test_one_busy_organization_cannot_take_every_slot(client, signer, org,
     for t in [*busy_org, other_org]:
         assert (await t).status_code == 200
     assert rt.registry.tenant_count(org[0]) == rt.registry.tenant_count(org2[0]) == 0
+
+
+async def test_one_busy_organization_cannot_push_out_the_others_finished_turns(org, org2, rt):
+    rt.registry.settings = dataclasses.replace(rt.settings, retained_turns=16, retained_turns_per_tenant=4)
+    rt.runner = ScriptRunner()
+
+    async def finished(o, i):
+        request = orchestrator.TurnRequest(
+            surface=orchestrator.Surface.API, text="q", session_key=f"s{i}", idempotency_key=f"k{i}"
+        )
+        turn = await front_door.start_turn(_caller(o), request)
+        await asyncio.wait_for(turn.wait_done(), 2)
+        await asyncio.sleep(0)
+        return turn
+
+    kept = await finished(org2, 0)
+    for i in range(1, 40):  # the other organization answers many questions
+        await finished(org, i)
+    assert rt.registry.get(kept.turn_id) is kept
+    assert rt.registry.by_idempotency_key(org2[0], "u1", "k0") is kept
 
 
 async def test_the_same_ids_in_two_organizations_never_meet(client, signer, org, org2, rt):

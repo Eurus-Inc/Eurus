@@ -16,7 +16,7 @@ from eurus_ai.chassis.middleware import RequestMiddleware
 from eurus_ai.chassis.probe import router as probe_router
 from eurus_ai.chassis.runtime import Chassis, build_chassis
 from eurus_ai.chassis.settings import Settings, get_settings
-from eurus_ai.modules import MODULES, bind_modules, configure_modules, registered_consumers
+from eurus_ai.modules import MODULES, bind_modules, configure_modules, registered_consumers, stop_modules
 
 
 def create_app(settings: Settings | None = None, chassis: Chassis | None = None) -> FastAPI:
@@ -32,7 +32,9 @@ def create_app(settings: Settings | None = None, chassis: Chassis | None = None)
         try:
             yield
         finally:
-            # Uvicorn has stopped taking requests and waited for in-flight ones (up to the grace period). Close last.
+            # Uvicorn has stopped taking requests and waited for in-flight ones (up to the grace period). The modules
+            # end what they hold in memory (live turns) while the database is still open; the chassis closes last.
+            await stop_modules()
             await chassis.stop()
 
     # No /docs or /openapi.json: the contract is contracts/openapi/ai.yaml, and an open schema maps the system for an

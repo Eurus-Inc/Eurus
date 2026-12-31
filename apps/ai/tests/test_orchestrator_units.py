@@ -279,3 +279,43 @@ def test_length_can_be_counted_the_way_the_channel_counts_it():
 def test_a_tiny_limit_still_ends():
     parts = split_message("abcdefghij" * 5, INDICATOR_RESERVE + 3)
     assert "".join(_bare(parts)).replace(" ", "") == "abcdefghij" * 5
+
+
+# ------------------------------------------------------------------------------------------- review fixes
+
+
+@pytest.mark.parametrize("header", ["t1:\u00b2", "t1:" + "9" * 5000, "t1:-1", "t1:1.5"])
+def test_a_strange_last_event_id_means_from_the_start(header):
+    assert sse.parse_last_event_id("t1", header) == 0
+
+
+async def test_a_reader_ahead_of_the_log_gets_it_from_the_start():
+    turn = _turn()
+    turn.emit("turn.started", {"turnId": turn.turn_id})
+    turn.complete(answer_status="answered", finish_reason="stop")
+    frames = [f async for f in sse.stream(turn, 999, 5)]
+    assert sum(f.startswith("id:") for f in frames) == 2  # both events, the terminal one included
+
+
+def test_a_cut_inside_code_keeps_its_indentation_and_closes_its_fence():
+    text = "Intro\n```python\n" + "".join(f"def f{i}():\n    return {i}\n" for i in range(40)) + "```"
+    parts = split_message(text, 200)
+    assert len(parts) > 2
+    for part in parts:
+        body, marker = part.rsplit("\n", 1)
+        assert marker.startswith("(") and body.endswith("```")  # the marker is on its own line after the fence
+        for line in body.split("\n"):
+            assert not line.startswith("return"), part  # never stripped of its indentation
+
+
+def test_a_huge_question_is_refused_before_it_is_normalized():
+    with pytest.raises(Problem) as err:
+        clean_question("a" * 1_000_000)
+    assert err.value.code == errors.QUESTION_TOO_LONG
+
+
+def test_a_share_larger_than_the_whole_is_refused():
+    with pytest.raises(SettingsError):
+        load_orchestrator_settings({"EURUS_ORCHESTRATOR_MAX_CONCURRENT_TURNS_PER_POD": "8"})
+    with pytest.raises(SettingsError):
+        load_orchestrator_settings({"EURUS_ORCHESTRATOR_RETAINED_TURNS": "16"})

@@ -49,8 +49,8 @@ stands alone while adapting it to our tenants, database and model rules.
   a group); answers split for the channel without breaking Markdown (code fences closed and reopened, inline code
   and links never cut, tables moved whole or with their header repeated, "(1/3)" markers); a delivery ledger
   (`chat_deliveries`, one row per part, written before the send) with retries (3 attempts, 30 s then 120 s, or the
-  platform's own wait), a "may be a duplicate" note after an uncertain failure, no retry after a final refusal, parts
-  strictly in order, recovery of owed parts at start-up, abandonment after a day, text cleared once delivered and rows
+  platform's own wait up to 5 minutes; each send bounded to 30 s), a "may be a duplicate" note after an uncertain
+  failure, no retry after a final refusal, parts strictly in order (a part given up ends the rest of its reply), recovery of owed parts at start-up, abandonment after a day, text cleared once delivered and rows
   deleted after 7 days. An in-memory loopback adapter stands in for a real channel until step 30.
 
 ## Consequences

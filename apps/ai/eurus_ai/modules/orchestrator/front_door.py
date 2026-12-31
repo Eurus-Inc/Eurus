@@ -95,16 +95,51 @@ def status_of(turn: LiveTurn) -> str:
 def _launch(rt: "runtime.Runtime", turn: LiveTurn) -> None:
     # The registry keeps the turn, and the turn keeps its task: a task nobody references can be collected mid-run.
     turn.task = asyncio.create_task(_drive(rt, turn), name=f"turn:{turn.turn_id}")
+    turn.task.add_done_callback(lambda _task: _ensure_ended(rt, turn))
+
+
+def _ensure_ended(rt: "runtime.Runtime", turn: LiveTurn) -> None:
+    """A task cancelled before its first step never enters `_drive`, so its `finally` never runs. Without this, such a
+    turn would have no terminal event, its waiters would hang, and its slots and session would stay taken."""
+    if not turn.terminal:
+        if turn.cancel_reason is not None:
+            turn.complete(answer_status="cancelled", finish_reason="cancelled")
+        else:
+            turn.fail(errors.unexpected())
+    rt.registry.release(turn)  # does nothing when `_drive` already released it
+
+
+async def shutdown(timeout_s: float) -> None:
+    """The process is stopping: refuse new turns, end the queued ones, stop the running ones and wait for them (at
+    most `timeout_s`), so every log ends before the database closes."""
+    rt = runtime.current()
+    if rt.chassis is not None:
+        rt.chassis.lifecycle.start_draining()
+    rt.registry.closing = True
+    rt.registry.fail_all_queued(unavailable("This server is shutting down; try again shortly", 2))
+    tasks = [t.task for t in rt.registry.live_turns() if t.task is not None]
+    for turn in rt.registry.live_turns():
+        cancel_turn(turn, "shutdown")
+    if tasks:
+        await asyncio.wait(tasks, timeout=timeout_s)
 
 
 async def _drive(rt: "runtime.Runtime", turn: LiveTurn) -> None:
     started = time.monotonic()
+    deadline = asyncio.timeout(turn.policy.hard_timeout_s)
     try:
-        async with asyncio.timeout(turn.policy.hard_timeout_s):
+        async with deadline:
             await rt.runner.run(turn)
-    except TimeoutError:
+    except TimeoutError as err:
         if not turn.terminal:
-            turn.fail(errors.hard_timeout())
+            # Only the turn's own deadline is a hard timeout; a timeout from inside the runner is a failure of its own.
+            turn.fail(errors.hard_timeout() if deadline.expired() else errors.unexpected())
+        if not deadline.expired():
+            log.error(
+                "turn failed unexpectedly: %s",
+                type(err).__name__,
+                extra={"fields": {"turn_id": turn.turn_id, "surface": str(turn.policy.surface)}},
+            )
     except asyncio.CancelledError:
         if turn.cancel_reason is None:
             raise  # not a Stop: the process is stopping. The `finally` still ends the log.

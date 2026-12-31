@@ -19,7 +19,10 @@ whole. Step 9 builds the first grounded answer in pieces 9.0 to 9.6; the entry l
 - A turn policy is resolved by code. General knowledge is off and there are no tools.
 - An in-memory event log per turn, read by three deliveries: SSE, channel messages, result.
 - Limits: 64 turns per server, 32 per organization, 3 per person, 5 queued per session.
-- Reconnect and Stop, owner only. Exactly one terminal event per turn.
+- Reconnect (600 s, 256 finished turns, at most 64 of one organization's) and Stop, owner only. Exactly one terminal
+  event per turn.
+- Shutdown: queued turns end with 503, running turns are stopped and get 10 s to end their logs, before the database
+  closes.
 
 **Step 9, by piece (decision 0021):**
 - **9.0 Contract (this slice):**
@@ -172,7 +175,9 @@ In `contracts/openapi/control.yaml`. Built in a small control-plane pull request
 
 - **Built:** `MAX_CONCURRENT_TURNS_PER_POD` (64), `MAX_TURNS_PER_TENANT` (32), `MAX_TURNS_PER_USER` (3),
   `MAX_QUEUED_PER_SESSION` (5), `TURN_HARD_TIMEOUT_SEC` (180), `SSE_HEARTBEAT_SEC` (15), `SSE_RESUME_TTL_SEC` (600),
-  `RETAINED_TURNS` (256), and the `DELIVERY_*` settings.
+  `RETAINED_TURNS` (256), `RETAINED_TURNS_PER_TENANT` (64), `SHUTDOWN_WAIT_SEC` (10), `DELIVERY_MAX_ATTEMPTS` (3),
+  `DELIVERY_RETRY_BASE_SEC` (30), `DELIVERY_MAX_WAIT_SEC` (300), `DELIVERY_SEND_TIMEOUT_SEC` (30),
+  `DELIVERY_STALE_AFTER_SEC` (86,400), `DELIVERY_RETENTION_DAYS` (7), `DELIVERY_SWEEP_INTERVAL_S` (3,600).
 - **Added by step 9:** `TIMEOUT_TURN_SETUP_MS` (500), `TIMEOUT_RETRIEVE_MS` (1,200), `TIMEOUT_FIRST_TOKEN_MS`
   (8,000), `INTER_TOKEN_TIMEOUT_SEC` (20), `TIMEOUT_TURN_MAX_MS` (60,000), `TIMEOUT_PERSIST_MS` (1,500),
   `LEASE_HEARTBEAT_S` (15), `TOKEN_MIN_REMAINING_S` (90), `CONTEXT_BUDGET_TOKENS` (8,000), `CONTEXT_EXPANSION`
@@ -188,6 +193,18 @@ EUR-CHAT-4001, 4002 (question), 4031 (surface), 4041 (not found or gone), 4091 (
 goes only to the trace and the log. A refusal or content filter is a completed `refused` answer, not an error.
 
 ## Acceptance checks
+
+**Entry layer (decision 0020, with the independent review's fixes):**
+- Stop ends a running turn as cancelled, even one that has not started running yet. A `Last-Event-ID` that is not
+  ours, or ahead of the log, means "from the start".
+- One busy organization cannot push another organization's finished turns out of the reconnect window.
+- The busy rule of a conversation is per person until the conversation store checks ownership (piece 9.4).
+- Messaging: a part given up ends the rest of its reply at once (also after a restart); a platform asking for a wait
+  longer than 5 minutes gets the part given up; a send with no answer in 30 s is an uncertain failure; a message the
+  platform delivers twice is answered once; a too-long message is told so; one account that fails to start does not
+  stop the others; recovery never sends a reply recorded after the process started.
+
+**Step 9:**
 
 - Every frame of every example turn matches its schema; every example stream has gap-free ids and one terminal event;
   `textSha256` matches the released text; the event example matches its event schema (`test_chat_contract.py`).

@@ -43,6 +43,7 @@ class LiveTurn:
         # Why the turn was asked to stop ("user", "client_disconnected"); None while nobody asked.
         self.cancel_reason: str | None = None
         self.finished_at: float | None = None  # monotonic time of the terminal event
+        self.counted_for_user = False  # the registry counted it against its person's limit (registry.py)
         # Replaced on every append: readers wait on the current one, and each append wakes all of them.
         self._wake = asyncio.Event()
         self._done = asyncio.Event()

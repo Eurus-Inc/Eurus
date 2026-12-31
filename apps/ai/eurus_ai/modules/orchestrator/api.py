@@ -124,7 +124,9 @@ async def create_turn(
         TurnRequest(
             surface=surface,
             text=body.input.text,
-            session_key=f"{tenant.org_key}:conversation:{conversation_id}",
+            # The person is part of the key until the conversation store checks ownership (piece 9.4): someone who
+            # learns another member's conversation id can then never hold that conversation busy for its owner.
+            session_key=f"{tenant.org_key}:{auth.user_id}:conversation:{conversation_id}",
             conversation_id=str(conversation_id),
             idempotency_key=idempotency_key.lower(),
             locale=body.options.locale,
