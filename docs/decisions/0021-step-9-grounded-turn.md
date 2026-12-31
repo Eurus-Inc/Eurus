@@ -71,6 +71,26 @@ L14 and T1. The entry-layer review added E1 to E3. On 2026-12-31 the owner accep
 - **Where the store changes land (D-9q, L14):** the writer token, the heartbeat outcomes, the text so far, read-time
   expiry and A1 to A3 go in one small control-plane pull request before piece 9.4.
 
+## Additions after the independent review (2026-12-31)
+Four fresh reviewers read the contract and the entry layer. These close what they found, within the decisions above:
+- **Retry across servers:** the writer token is left out of `begin`'s request fingerprint, a replay never replaces the
+  stored token hash, and `begin`'s reply says `writerMatches`. A writer whose token does not match never renews or
+  finalizes: a live answer gets 409 EUR-CHAT-4091 with Retry-After, an ended one is replayed. The token is
+  HMAC-SHA256 of the organization and the answer id with a per-process secret of at least 32 random bytes.
+- **Nothing begun:** `persistence` gains `none` (the turn ended before `begin`, `begin` was refused, or the surface keeps
+  no conversation). Messaging and evaluation turns appear in the event and the trace, with no conversation id.
+- **Citations:** the store's citation gains `uri` and `sourceType`; the writer stores the streamed citation without its
+  null fields. A test checks that every streamed answer in the example file is a valid finalize body.
+- **Saving safely:** Stop is a flag checked between steps, never a cancel of a save already sent. The heartbeat is
+  stopped before finalize. The lease is checked against `clock_timestamp()`, a heartbeat never shortens a lease, and an
+  older one (`beat`) changes nothing. Finalize 404 is `conversation_deleted`; 401 is `unconfirmed`. After the fallback
+  finalize the client gets `error` EUR-CHAT-5033 with `saved`.
+- **The client contract:** `retryAfterSeconds` on `turn.completed` is present exactly when the save is unconfirmed, and
+  is never short (the last renewal sent, plus 60 s, plus 5 s). `textLength` counts Unicode code points. A replayed
+  stream's frames carry no `id`. `begin` runs before the response opens. Ids are derived from the organization, the
+  person and the retry key.
+- **Events:** `eurus.conversation.message.created.v1` also allows the finish reasons of A3.
+
 ## Consequences
 - **Clients can tell what happened.** "Saved", "we gave up" and "someone else ended it" are distinct, and a client can
   check its streamed text against the saved one.

@@ -1,5 +1,5 @@
 {
-  "description": "Example turns of the chat stream, protocol 1 (decision 0021, L13). The AI plane's tests check every frame against contracts/openapi/ai.yaml and the stream rules; the web app's tests (step 17) read the same file, so both sides keep to one shape. Each frame is one SSE event: id, event and the data object.",
+  "description": "Example turns of the chat stream, protocol 1 (decision 0021, L13). The AI plane's tests check every frame against contracts/openapi/ai.yaml and the stream rules; the web app's tests (step 17) read the same file, so both sides keep to one shape. Each frame is one SSE event: id, event and the data object (the frames of a replayed turn have no id). turnRecord is the answered case read back with GET /api/v1/chat/turns/{turnId}; its message is the stored answer, in the conversation store's shape.",
   "protocol": 1,
   "cases": [
     {
@@ -558,7 +558,6 @@
       "description": "A retry of a turn that already ended: no text is replayed; the client reads the turn.",
       "frames": [
         {
-          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:1",
           "event": "turn.started",
           "data": {
             "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
@@ -574,7 +573,6 @@
           }
         },
         {
-          "id": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77:2",
           "event": "turn.completed",
           "data": {
             "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
@@ -636,7 +634,7 @@
             "requestId": "req-0001",
             "retryable": false,
             "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
-            "persistence": "superseded"
+            "persistence": "none"
           }
         }
       ]
@@ -698,6 +696,70 @@
       "inputTokens": 812,
       "outputTokens": 21,
       "estimated": false
+    }
+  },
+  "turnRecord": {
+    "turn": {
+      "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+      "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+      "messageId": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+      "surface": "web",
+      "protocol": 1,
+      "status": "completed",
+      "answerStatus": "answered",
+      "finishReason": "stop",
+      "noAnswerReason": null,
+      "stopCause": null,
+      "errorCode": null,
+      "persistence": "saved",
+      "citations": 1,
+      "invalidMarkers": 0,
+      "latencyMs": {
+        "ttft": 412,
+        "total": 930
+      },
+      "createdAt": "2026-12-31T09:00:00.000Z",
+      "finishedAt": "2026-12-31T09:00:00.930Z"
+    },
+    "message": {
+      "id": "0193a1c2-9cff-7000-a3f4-0c9b1d2e3f40",
+      "conversationId": "0193a1c2-7f10-7a00-9000-00000000c0de",
+      "turnId": "0193a1c2-9cff-7000-8a11-3c5e0f1b2a77",
+      "seq": 2,
+      "turnNo": 1,
+      "role": "assistant",
+      "status": "completed",
+      "text": "New employees receive 20 days of annual leave in their first year [1].",
+      "format": "markdown",
+      "answerStatus": "answered",
+      "finishReason": "stop",
+      "errorCode": null,
+      "citations": [
+        {
+          "marker": 1,
+          "contextId": "0193a1c2-0000-7000-8000-00000000c001",
+          "documentId": "0193a1c2-0000-7000-8000-00000000d101",
+          "datasetId": "0193a1c2-0000-7000-8000-00000000d001",
+          "documentVersion": 1,
+          "title": "Leave policy 2026",
+          "page": 3,
+          "pages": {
+            "from": 3,
+            "to": 4
+          },
+          "section": "Annual leave > Carry-over",
+          "snippet": "New employees receive 20 days of annual leave in their first year.",
+          "score": 0.71,
+          "sourceType": "document"
+        }
+      ],
+      "variant": {
+        "index": 1,
+        "count": 1,
+        "selected": true
+      },
+      "createdAt": "2026-12-31T09:00:00.000Z",
+      "finishedAt": "2026-12-31T09:00:00.930Z"
     }
   }
 }

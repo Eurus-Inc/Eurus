@@ -32,7 +32,10 @@ whole. Step 9 builds the first grounded answer in pieces 9.0 to 9.6; the entry l
   - the "what the model sees" section.
 - **9.1 Turn ledger and trace:**
   - one `TurnLedger` per turn: the source catalogue, budget and deadlines, endings, usage;
-  - the `chat_turns` trace (no text), `GET /turns/{turnId}`, the `turn.completed` event and the trace sweeps.
+  - the `chat_turns` trace (no text), `GET /turns/{turnId}`, the `turn.completed` event and the trace sweeps;
+  - the entry layer catches up with the contract: `protocol`, `traceId` and `replayed` on `turn.started`, the
+    `X-Eurus-Protocol` header, `answerStatus` null (not "cancelled") on a Stop, the Idempotency-Key checked as a UUIDv7
+    within 24 h (400 EUR-API-0400), and a replayed turn's frames sent without text or ids.
 - **9.2 Sources and prompt:**
   - `retrieve()` with a 1.2 s budget, plus `neighbours()`;
   - merge neighbouring chunks without the repeated overlap; one neighbour on each side; 8,000-token budget; number
@@ -46,8 +49,11 @@ whole. Step 9 builds the first grounded answer in pieces 9.0 to 9.6; the entry l
   - the streaming citation filter (no renumbering; invalid markers removed and counted; nothing inside code);
   - links not found in any source removed.
 - **9.4 Turn runner:**
-  - `begin`, the writer token, heartbeat every 15 s and finalize once, with the conversation store;
-  - ids derived from the retry key;
+  - `begin` (before the response opens, so its refusals are plain problem+json), the writer token, heartbeat every
+    15 s and finalize once, with the conversation store;
+  - Stop as a flag checked between steps, never a cancel of a save in flight; the heartbeat stopped before finalize;
+    the terminal event taken from finalize's reply;
+  - ids derived from the organization, the person and the retry key;
   - the model gateway's stream; the deadlines; usage on Stop.
   - It replaces the placeholder runner.
 - **9.5 Stop across servers:** LISTEN/NOTIFY plus the heartbeat reply; a Stop that arrives before its turn is held.
@@ -95,10 +101,13 @@ In `contracts/openapi/ai.yaml`. Example turns, checked by tests, are in `contrac
 **Rules:**
 - **Refusals** happen before the stream opens, as plain problem+json with a real status.
 - **Endings:** exactly one terminal event, sent only after the save was settled, then a clean close.
-- **Save outcome:** `persistence` is `saved`, `unconfirmed` (we gave up; `retryAfterSeconds` says when the conversation
-  is free) or `superseded` (someone else ended the answer; nothing of this turn was saved).
-- **A finished turn asked again** gets `turn.started` and `turn.completed` with `replayed: true` and no text. JSON
-  callers get the stored result.
+- **Save outcome:** `persistence` is `saved`, `unconfirmed` (we gave up; `retryAfterSeconds`, present only then, says
+  when the conversation is free), `superseded` (someone else ended the answer; nothing of this turn was saved) or
+  `none` (nothing was begun: the turn ended before `begin`, or the surface keeps no conversation).
+- **Text checks:** `textSha256` is over exactly the text sent to the store (cleaned before release); `textLength`
+  counts Unicode code points.
+- **A finished turn asked again** gets `turn.started` and `turn.completed` with `replayed: true`, no text and no
+  `id:` lines (a cut-off replay is asked again, never resumed). JSON callers get the stored result.
 - **Clients:**
   - read the stream with fetch (the bearer token, and an event named `error`);
   - reconnect on a gap in `seq` or on a close before the terminal event;
@@ -111,8 +120,11 @@ In `contracts/openapi/ai.yaml`. Example turns, checked by tests, are in `contrac
 In `contracts/openapi/control.yaml`. Built in a small control-plane pull request before piece 9.4 (L14).
 
 - **Writer token (L1).**
-  - The writer makes a 43-character token from a secret of its own process and the answer id, and sends it in `begin`.
-  - The store keeps only its SHA-256. Heartbeat and finalize must present it.
+  - The writer makes a 43-character token, HMAC-SHA256 of the organization and the answer id with a secret of its own
+    process, and sends it in `begin`.
+  - The store keeps only its SHA-256, from the first `begin`. Heartbeat and finalize must present it.
+  - The token is not part of `begin`'s request fingerprint, and a replay never replaces it; the reply's
+    `writerMatches` tells a second writer it does not own the answer (it then never renews or finalizes).
   - A wrong token gets the same 409 as a lost lease.
 - **Heartbeat (L2, L3, L7).**
   - Every 15 s; the lease is 60 s; each call gets 5 s.
@@ -122,14 +134,18 @@ In `contracts/openapi/control.yaml`. Built in a small control-plane pull request
   - Replies:
     - 404: the conversation is gone; stop at once and finalize nothing.
     - 409 EUR-CHAT-4095: the lease is lost; stop writing.
+  - Lease checks use `clock_timestamp()`; a heartbeat never shortens a lease, and an older `beat` changes nothing.
 - **Finalize.**
   - Retried with the same body on an unclear failure.
-  - When the body itself is refused, one fallback `failed` with EUR-CHAT-5033.
+  - When the body itself is refused, one fallback `failed` with EUR-CHAT-5033 (the client gets `error` 5033, `saved`).
+  - 404: `conversation_deleted`, `superseded`. 401 (the person's token expired): `unconfirmed`.
   - Text without NUL or lone surrogates.
 - **Read-time expiry (L6):** an answer still `streaming` with an expired lease reads as failed (`lease_expired`) at once.
 - **A1:** `begin`'s reply carries the conversation's datasets, mode and status.
-- **A2:** citations gain `contextId`, `documentVersion`, `pages`, `section`, `score`, `indexedAt`.
-- **A3:** `finishReason` also allows `truncated`, `refusal` and `content_filter`.
+- **A2:** citations gain `contextId`, `documentVersion`, `pages`, `section`, `score`, `indexedAt`, `uri` and
+  `sourceType`; the writer stores the streamed citation without its null fields.
+- **A3:** `finishReason` also allows `truncated`, `refusal` and `content_filter`, in finalize, the message and the
+  `eurus.conversation.message.created.v1` event.
 - **Answer metadata** gains `stopCause`, `protocol` and `usage.estimated`.
 
 ## Data owned

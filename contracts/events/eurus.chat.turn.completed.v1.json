@@ -26,9 +26,12 @@
   "additionalProperties": false,
   "properties": {
     "turnId": { "type": "string", "format": "uuid" },
-    "conversationId": { "type": "string", "format": "uuid" },
-    "assistantMessageId": { "type": "string", "format": "uuid" },
-    "surface": { "type": "string", "enum": ["web", "api", "playground", "external", "widget"] },
+    "conversationId": { "type": ["string", "null"], "format": "uuid", "description": "Null on surfaces without a conversation (messaging, eval)" },
+    "assistantMessageId": { "type": ["string", "null"], "format": "uuid", "description": "Null when nothing was begun in the conversation store" },
+    "surface": {
+      "type": "string",
+      "enum": ["web", "api", "playground", "external", "widget", "teams", "messaging", "desk_helper", "workflow", "schedule", "eval"]
+    },
     "protocol": { "type": "integer", "minimum": 1 },
     "status": { "type": "string", "enum": ["completed", "failed", "cancelled", "lost"] },
     "answerStatus": { "type": ["string", "null"], "enum": ["answered", "no_answer", "refused", null] },
@@ -41,7 +44,7 @@
       "type": ["string", "null"],
       "enum": ["user", "client_disconnected", "shutdown", "deadline", "lease_lost", "conversation_deleted", null]
     },
-    "persistence": { "type": "string", "enum": ["saved", "unconfirmed", "superseded"] },
+    "persistence": { "type": "string", "enum": ["saved", "unconfirmed", "superseded", "none"] },
     "errorCode": { "type": ["string", "null"], "pattern": "^EUR-[A-Z]+-[0-9]{4}$" },
     "citations": { "type": "integer", "minimum": 0, "description": "Sources cited in the answer" },
     "invalidMarkers": { "type": "integer", "minimum": 0, "description": "Markers removed because no such source existed" },

@@ -310,9 +310,12 @@ paths:
         `activeTurnId`, and `Retry-After` when the turn runs on another server); a retry with the same
         Idempotency-Key joins the running turn, the same key with another question is 422 EUR-API-0422; at most 3
         answers running per person (EUR-CHAT-4291), 32 per organization (EUR-CHAT-4294) and 64 per server (503).
+        The conversation store's begin runs before the response opens, so its refusals (409 EUR-CHAT-4091 from
+        another server, 409 EUR-CHAT-4092 for a closed conversation, 404) are plain problem+json too.
         A retry whose turn has already ended is answered without re-running it: the stream sends `turn.started` and
-        `turn.completed` with `replayed: true` and NO text (read the answer with GET /api/v1/chat/turns/{turnId});
-        JSON callers get the stored result. Until the answer pipeline lands (step 9 piece 9.4) every turn ends with
+        `turn.completed` with `replayed: true` and NO text (read the answer with GET /api/v1/chat/turns/{turnId}).
+        These two frames carry no `id:` line: a replay that is cut off is asked again with the same POST, never
+        resumed. JSON callers get the stored result. Until the answer pipeline lands (step 9 piece 9.4) every turn ends with
         the `error` event EUR-CHAT-5030.
 
 
@@ -327,8 +330,9 @@ paths:
           required: true
           schema: { type: string, format: uuid }
           description: >-
-            The client's id for this question (a UUIDv7 within 24 h of now); a retry with the same key joins or
-            reports the same turn. The turn's ids are derived from it, so a retry repeats the same request.
+            The client's id for this question (a UUIDv7 within 24 h of now, else 400 EUR-API-0400); a retry with the
+            same key joins or reports the same turn. The turn's ids are derived from the organization, the person and
+            this key, so a retry repeats the same request and two people's keys never meet.
       requestBody:
         required: true
         content:
@@ -378,9 +382,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TurnRecord' }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /api/v1/chat/turns/{turnId}/events:
     get:
@@ -398,16 +404,21 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/chat/turns/{turnId}:cancel:
     post:
       summary: Stop a turn (decisions 0020, 0021)
       description: >-
         Only the person who started it (anyone else gets 404). A running turn ends with `turn.completed`,
         `finishReason: cancelled` and the text released so far; a queued one is cancelled at once. A Stop that arrives
-        after the model finished but before the answer was saved changes nothing: the completed answer wins. A turn
+        after the model finished but before the answer was saved changes nothing: the completed answer wins. Stop is a
+        flag the writer checks between steps: a save already sent is never interrupted, and the terminal event
+        reports what the save's reply says. A turn
         that has already ended is left as it was and its end is returned. Stop reaches a turn on another server
         through the conversation store (piece 9.5).
       parameters:
@@ -423,9 +434,12 @@ paths:
                 properties:
                   turnId: { type: string, format: uuid }
                   status: { type: string, enum: [cancelling, cancelled, completed, failed] }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -541,9 +555,11 @@ components:
         the no-answer marker.
     Persistence:
       type: string
-      enum: [saved, unconfirmed, superseded]
+      enum: [saved, unconfirmed, superseded, none]
       description: >-
-        How the answer's save ended. saved: the conversation store took it. unconfirmed: we could not confirm the save
+        How the answer's save ended. none: nothing was begun in the conversation store (the turn ended before begin,
+        begin itself was refused, or the surface keeps no conversation: messaging, eval). saved: the store took it,
+        including the fallback failed answer EUR-CHAT-5033 after a refused finalize. unconfirmed: we could not confirm the save
         and gave up (reload the conversation later; the store marks the answer failed once its lease runs out).
         superseded: someone else ended the answer first (the sweeper, or the conversation was deleted); nothing of
         this turn was saved.
@@ -558,13 +574,13 @@ components:
       properties:
         turnId: { type: string, format: uuid }
         conversationId: { type: [string, 'null'], format: uuid }
-        surface: { type: string, enum: [web, api, playground, external, widget] }
+        surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
         protocol: { type: integer, const: 1, description: The wire protocol of this turn; fixed for its whole life }
         userMessageId: { type: [string, 'null'], format: uuid }
         assistantMessageId: { type: [string, 'null'], format: uuid }
         assistantVersion: { type: 'null', description: Null until assistants exist (step 13) }
         variantIndex: { type: [integer, 'null'], minimum: 1, maximum: 3 }
-        traceId: { type: [string, 'null'] }
+        traceId: { type: [string, 'null'], maxLength: 64 }
         replayed:
           type: boolean
           description: >-
@@ -575,7 +591,7 @@ components:
       required: [stage, label]
       properties:
         stage: { type: string, enum: [retrieving, generating] }
-        label: { type: string, description: 'Text to show, for example "Searching your sources"' }
+        label: { type: string, maxLength: 200, description: 'Text to show, for example "Searching your sources"' }
     TurnDelta:
       type: object
       required: [text]
@@ -593,7 +609,7 @@ components:
         datasetId: { type: string, format: uuid }
         documentVersion: { type: integer, minimum: 1 }
         title: { type: string, maxLength: 300 }
-        uri: { type: [string, 'null'] }
+        uri: { type: [string, 'null'], maxLength: 2000 }
         page: { type: [integer, 'null'], minimum: 1 }
         pages:
           type: [object, 'null']
@@ -613,7 +629,7 @@ components:
       description: Replace everything shown so far with replacementText (a late "I don't know"); citations are dropped
       properties:
         reason: { type: string, enum: [no_answer] }
-        replacementText: { type: string }
+        replacementText: { type: string, maxLength: 4000 }
     TurnCompleted:
       type: object
       required: [turnId, messageId, answerStatus, finishReason, noAnswerReason, stopCause, groundedness, citations,
@@ -648,14 +664,17 @@ components:
           type: integer
           minimum: 1
           description: >-
-            Present when the conversation is still locked by this answer (persistence unconfirmed): wait this long
-            before asking the next question
+            Present exactly when persistence is unconfirmed: the conversation is still locked by this answer; wait this
+            long before asking the next question. Counted from the last renewal the writer SENT, plus the 60 s lease,
+            plus the 5 s a renewal may take to arrive, rounded up, so it is never short
         textSha256:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: >-
-            SHA-256 (hex) of the released text, UTF-8. A client whose own deltas hash differently reads the turn
-        textLength: { type: integer, minimum: 0, description: Length of the released text in characters }
+            SHA-256 (hex), over UTF-8, of the released text, which is exactly the text sent to the store (it is cleaned,
+            without NUL or lone surrogates, before it is released). A client whose own deltas hash differently reads
+            the turn
+        textLength: { type: integer, minimum: 0, description: 'Length of the released text in Unicode code points (not UTF-16 units: in JavaScript, [...text].length)' }
         replayed: { type: boolean, description: True when this request repeated a turn that had already ended }
     TurnFailed:
       description: >-
@@ -668,7 +687,12 @@ components:
           properties:
             turnId: { type: string, format: uuid }
             persistence: { $ref: '#/components/schemas/Persistence' }
-            retryAfterSeconds: { type: integer, minimum: 1 }
+            retryAfterSeconds:
+              type: integer
+              minimum: 1
+              description: >-
+                With persistence unconfirmed, how long the conversation stays locked (as in TurnCompleted); otherwise
+                the problem's own hint for when asking again may succeed
             stopCause: { $ref: '#/components/schemas/StopCause' }
     TurnResult:
       type: object
@@ -677,14 +701,14 @@ components:
       description: The whole result, for API callers that asked for JSON. A failed turn is a problem+json reply instead
       properties:
         turnId: { type: string, format: uuid }
-        surface: { type: string, enum: [web, api, playground, external, widget] }
+        surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
         protocol: { type: integer, const: 1 }
         status: { type: string, enum: [completed, cancelled] }
         answerStatus: { $ref: '#/components/schemas/AnswerStatus' }
         finishReason: { $ref: '#/components/schemas/FinishReason' }
         noAnswerReason: { $ref: '#/components/schemas/NoAnswerReason' }
         text: { type: string, description: The released answer text }
-        citations: { type: array, items: { $ref: '#/components/schemas/TurnCitation' } }
+        citations: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/TurnCitation' } }
         persistence: { $ref: '#/components/schemas/Persistence' }
         textSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
         replayed: { type: boolean }
@@ -699,9 +723,9 @@ components:
                      createdAt, finishedAt]
           properties:
             turnId: { type: string, format: uuid }
-            conversationId: { type: string, format: uuid }
-            messageId: { type: string, format: uuid }
-            surface: { type: string, enum: [web, api, playground, external, widget] }
+            conversationId: { type: [string, 'null'], format: uuid, description: Null on surfaces without a conversation (messaging, eval) }
+            messageId: { type: [string, 'null'], format: uuid, description: Null when nothing was begun }
+            surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
             protocol: { type: integer, const: 1 }
             status: { type: string, enum: [running, completed, failed, cancelled, lost] }
             answerStatus: { $ref: '#/components/schemas/AnswerStatus' }
@@ -709,7 +733,7 @@ components:
             noAnswerReason: { $ref: '#/components/schemas/NoAnswerReason' }
             stopCause: { $ref: '#/components/schemas/StopCause' }
             errorCode: { type: [string, 'null'], pattern: '^EUR-[A-Z]+-[0-9]{4}$' }
-            persistence: { type: [string, 'null'], enum: [saved, unconfirmed, superseded, null], description: Null while running }
+            persistence: { type: [string, 'null'], enum: [saved, unconfirmed, superseded, none, null], description: Null while running }
             citations: { type: integer, minimum: 0 }
             invalidMarkers: { type: integer, minimum: 0 }
             latencyMs:

@@ -70,7 +70,10 @@
       "enum": [
         "stop",
         "length",
+        "truncated",
         "no_answer",
+        "refusal",
+        "content_filter",
         "cancelled",
         "error",
         "lease_expired",
