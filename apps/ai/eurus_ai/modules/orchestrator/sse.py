@@ -32,14 +32,16 @@ def parse_last_event_id(turn_id: str, header: str | None) -> int:
     if not header:
         return 0
     tid, _, seq = header.strip().rpartition(":")
-    if tid != turn_id or not seq.isdigit():
+    # isdigit() alone also accepts digits like "²", which int() refuses; and a sequence number is never that long.
+    if tid != turn_id or not (seq.isascii() and seq.isdigit()) or len(seq) > 9:
         return 0
     return int(seq)
 
 
 async def stream(turn: LiveTurn, after_seq: int, heartbeat_s: float) -> AsyncIterator[str]:
     turn.readers += 1
-    seq = after_seq
+    # A client claiming more events than the log has would wait for events that never come: start from the top.
+    seq = after_seq if after_seq <= len(turn.events) else 0
     try:
         yield "retry: 3000\n\n"
         while True:

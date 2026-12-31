@@ -25,7 +25,7 @@ from ..front_door import start_turn
 from ..live import LiveTurn
 from ..surfaces import Surface
 from ..turns import Caller, TurnRequest, TurnResult
-from . import delivery
+from . import delivery, ledger
 from .base import ChannelAdapter, ChannelBinding, InboundMessage
 
 log = logging.getLogger("eurus_ai.orchestrator")
@@ -36,6 +36,9 @@ Outcome = Literal["started", "queued", "dropped", "refused"]
 TEXT_FAILED = "Sorry, I can't answer that right now. Please try again later."
 TEXT_WAIT = "I'm still answering your earlier messages. Please wait for my reply."
 TEXT_BUSY = "I can't take new questions right now. Please try again in a few minutes."
+TEXT_TOO_LONG = "That message is too long for me to answer. Please send a shorter question."
+# The ledger's limit on a chat id and a message id; a longer one could never be recorded, so its reply would be lost.
+MAX_CHAT_ID_CHARS = 256
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,22 +92,38 @@ class ChannelHub:
         self._routes[(binding.channel, binding.account_id)] = _Route(binding, adapter)
 
     async def start(self) -> int:
-        """Connects every adapter, then delivers what each account still owes. Returns the parts delivered."""
+        """Connects every adapter, then delivers what each account still owes. Returns the parts delivered.
+
+        The cut-off is read BEFORE the adapter connects: a message that arrives during the recovery gets its own
+        delivery task, and the recovery never sends that reply a second time. One account that fails (a broken
+        schema, an adapter that raises) is logged and skipped; the others still start."""
         delivered = 0
-        db = runtime.current().chassis.db
+        rt = runtime.current()
+        db = rt.chassis.db
         for route in self._routes.values():
-            if not await route.adapter.connect():
-                log.warning("channel adapter did not connect", extra={"fields": {"channel": route.binding.channel}})
-                continue
-            delivered += await delivery.recover(db, route.adapter, route.binding, runtime.current().settings)
+            fields = {"channel": route.binding.channel}
+            try:
+                cutoff = await ledger.database_now(db, route.binding.tenant)
+                if not await route.adapter.connect():
+                    log.warning("channel adapter did not connect", extra={"fields": fields})
+                    continue
+                delivered += await delivery.recover(
+                    db, route.adapter, route.binding, rt.settings, created_before=cutoff
+                )
+            except Exception as err:  # noqa: BLE001 - see the docstring
+                log.error("channel account did not start: %s", type(err).__name__, extra={"fields": fields})
         return delivered
 
-    async def stop(self) -> None:
-        """Waits for replies being sent (a send in flight stays `attempting` if it is cut off), then disconnects."""
+    async def stop(self, timeout_s: float = 30.0) -> None:
+        """Waits for replies being sent, at most `timeout_s` (a send cut off stays `attempting` and the next start
+        sends it again with the duplicate note), then disconnects."""
         if self._deliveries:
-            await asyncio.gather(*self._deliveries, return_exceptions=True)
+            await asyncio.wait(list(self._deliveries), timeout=timeout_s)
         for route in self._routes.values():
-            await route.adapter.disconnect()
+            try:
+                await route.adapter.disconnect()
+            except Exception as err:  # noqa: BLE001 - one adapter must not keep the others connected
+                log.warning("channel adapter did not disconnect: %s", type(err).__name__)
 
     async def idle(self) -> None:
         """Waits until every reply started so far has been delivered or given up (for tests and shutdown)."""
@@ -116,12 +135,24 @@ class ChannelHub:
         if route is None:
             log.warning("message for an unregistered channel account dropped", extra={"fields": {"channel": channel}})
             return "dropped"
+        too_long = len(message.chat_id) > MAX_CHAT_ID_CHARS or len(message.message_id or "") > MAX_CHAT_ID_CHARS
+        if not message.chat_id or too_long:
+            log.warning("message with an unusable chat or message id dropped", extra={"fields": {"channel": channel}})
+            return "dropped"
         binding = route.binding
         caller = Caller(binding.tenant, f"{binding.channel}:{binding.account_id}:{message.sender_id}", ())
+        # Platforms deliver a message again when they did not see our acknowledgement. The platform's message id is
+        # the retry key: a message seen before (while its turn is kept) is not answered twice.
+        key = f"msg:{message.message_id}" if message.message_id else None
+        rt = runtime.current()
+        if key is not None and rt.registry.by_idempotency_key(binding.tenant.org_key, caller.user_id, key) is not None:
+            log.info("channel message seen before, not answered again", extra={"fields": {"channel": channel}})
+            return "dropped"
         request = TurnRequest(
             surface=Surface.MESSAGING,
             text=message.text,
             session_key=session_key_for(binding, message),
+            idempotency_key=key,
             delivery="message",
         )
         try:
@@ -145,10 +176,16 @@ class ChannelHub:
     async def _refused(self, route: _Route, message: InboundMessage, p: Problem) -> Outcome:
         if p.code in (errors.QUESTION_EMPTY,):
             return "dropped"  # a sticker or an empty message: nothing to answer
-        text = TEXT_WAIT if p.code in (errors.SESSION_QUEUE_FULL, errors.USER_LIMIT) else TEXT_BUSY
+        if p.code in (errors.SESSION_QUEUE_FULL, errors.USER_LIMIT):
+            text = TEXT_WAIT
+        elif p.code == errors.QUESTION_TOO_LONG:
+            text = TEXT_TOO_LONG  # sending it again would fail the same way
+        else:
+            text = TEXT_BUSY
         log.info("channel message refused: %s", p.code, extra={"fields": {"channel": route.binding.channel}})
         # Not ledgered: a lost notice costs nothing, and retrying it later would only confuse.
-        await delivery.send_once(route.adapter, message.chat_id, text, message.message_id)
+        timeout_s = runtime.current().settings.delivery_send_timeout_s
+        await delivery.send_once(route.adapter, message.chat_id, text, message.message_id, timeout_s=timeout_s)
         return "refused"
 
     async def _deliver(

@@ -262,9 +262,10 @@ def split_message(content: str, max_length: int = 4096, measure: Callable[[str],
         split_at = split_at if head is None else len(head)
         body = remaining[:split_at]
         rest = remaining[split_at:]
-        remaining = rest.lstrip()
         full = prefix + body
         carry = fence_opener_after(body, carry)
+        # Inside a code block the next part starts with code: keep its indentation, drop only the line breaks.
+        remaining = rest.lstrip("\n") if carry is not None else rest.lstrip()
         # A blank line ends a table, even when the cut falls between its two line breaks.
         boundary = rest[: len(rest) - len(remaining)]
         breaks = boundary.count("\n") + body.endswith("\n")
@@ -280,5 +281,12 @@ def split_message(content: str, max_length: int = 4096, measure: Callable[[str],
             if after is not None:
                 carry, remaining = None, after
     if len(parts) > 1:
-        parts = [f"{part} ({i + 1}/{len(parts)})" for i, part in enumerate(parts)]
+        parts = [f"{part}{_marker_gap(part)}({i + 1}/{len(parts)})" for i, part in enumerate(parts)]
     return parts
+
+
+def _marker_gap(part: str) -> str:
+    """A part that ends with a closing fence gets its marker on a line of its own: text after a closing fence would
+    stop it closing the code block (CommonMark allows only blanks there)."""
+    last = part.rsplit("\n", 1)[-1].strip()
+    return "\n" if last.startswith(("```", "~~~")) else " "

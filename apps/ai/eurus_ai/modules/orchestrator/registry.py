@@ -38,6 +38,10 @@ class TurnRegistry:
         # org -> its turns running or queued here. Every organization shares this process, so one of them must not be
         # able to take every slot (the process limit) and leave the others with 503s.
         self._per_tenant: dict[str, int] = {}
+        # org -> its finished turns kept for reconnects, so one busy organization cannot push the others' out.
+        self._finished_per_tenant: dict[str, int] = {}
+        # Set when the process stops: a session that frees up starts nothing new, its queue is ended instead.
+        self.closing = False
         # Called with a queued turn when its session frees up (the front door starts its task).
         self.on_dequeue: Callable[[LiveTurn], None] | None = None
 
@@ -89,6 +93,7 @@ class TurnRegistry:
             if self._per_user.get(user, 0) >= self.settings.max_turns_per_user:
                 raise errors.user_limit()
             self._per_user[user] = self._per_user.get(user, 0) + 1
+            turn.counted_for_user = True  # only a counted turn gives a count back (release)
         session = turn.request.session_key
         if session is not None and turn.policy.busy != "none":
             self._active[session] = turn.turn_id
@@ -109,10 +114,12 @@ class TurnRegistry:
         and starts the next queued turn of its session, if any."""
         if self._live.pop(turn.turn_id, None) is None:
             return
-        self._finished[turn.turn_id] = turn
+        self._keep_finished(turn)
         self._forget_tenant(turn)
         user = (turn.caller.tenant.org_key, turn.caller.user_id)
-        if turn.policy.audience != "system" and self._per_user.get(user, 0) > 0:
+        # A queued turn that was cancelled never took a count: giving one back would let its person run one too many.
+        if turn.counted_for_user and self._per_user.get(user, 0) > 0:
+            turn.counted_for_user = False
             self._per_user[user] -= 1
             if self._per_user[user] == 0:
                 del self._per_user[user]
@@ -139,6 +146,10 @@ class TurnRegistry:
             nxt = queue.popleft()
             if not queue:
                 del self._queues[session]
+            if self.closing:  # the process is stopping: end the waiting turns honestly instead of starting them
+                self._fail_queued(nxt, unavailable("This server is shutting down; try again shortly", 2))
+                queue = self._queues.get(session)
+                continue
             try:
                 self._start_counting(nxt)
             except Problem as problem:  # the per-user cap: this one cannot start now; end it honestly
@@ -163,21 +174,44 @@ class TurnRegistry:
         turn.fail(problem)
         if turn.turn_id in self._live:
             self._forget_tenant(turn)
-        self._live.pop(turn.turn_id, None)
-        self._finished[turn.turn_id] = turn
+        if self._live.pop(turn.turn_id, None) is not None:
+            self._keep_finished(turn)
+
+    def fail_all_queued(self, problem: Problem) -> None:
+        """Shutdown: every waiting turn ends with `problem` and never starts."""
+        for session in list(self._queues):
+            for turn in self._queues.pop(session):
+                self._fail_queued(turn, problem)
 
     # ------------------------------------------------------------------ keeping finished logs bounded
+
+    def _keep_finished(self, turn: LiveTurn) -> None:
+        """Keeps an ended turn for reconnects. An organization over its own share loses its OWN oldest first."""
+        org = turn.caller.tenant.org_key
+        self._finished[turn.turn_id] = turn
+        self._finished_per_tenant[org] = self._finished_per_tenant.get(org, 0) + 1
+        if self._finished_per_tenant[org] > self.settings.retained_turns_per_tenant:
+            oldest = next(t for t in self._finished.values() if t.caller.tenant.org_key == org)
+            self._drop_finished(oldest)
+
+    def _drop_finished(self, turn: LiveTurn) -> None:
+        del self._finished[turn.turn_id]
+        org = turn.caller.tenant.org_key
+        if self._finished_per_tenant.get(org, 0) > 1:
+            self._finished_per_tenant[org] -= 1
+        else:
+            self._finished_per_tenant.pop(org, None)
+        self._forget_key(turn)
 
     def _prune(self) -> None:
         ttl = self.settings.sse_resume_ttl_s
         now = time.monotonic()
         while self._finished:
-            turn_id, turn = next(iter(self._finished.items()))
+            turn = next(iter(self._finished.values()))
             expired = turn.finished_at is not None and now - turn.finished_at > ttl
             if not expired and len(self._finished) <= self.settings.retained_turns:
                 break
-            del self._finished[turn_id]
-            self._forget_key(turn)
+            self._drop_finished(turn)
 
     def _forget_key(self, turn: LiveTurn) -> None:
         if turn.request.idempotency_key:

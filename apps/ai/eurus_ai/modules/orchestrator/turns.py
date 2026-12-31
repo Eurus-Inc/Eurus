@@ -75,6 +75,10 @@ class TurnResult:
 
 def clean_question(raw: str) -> str:
     """The question as the engine sees it: Unicode NFC, without surrounding blanks, never empty, never too long."""
+    # Far too long before normalizing: refused at once, so a huge body never costs a normalization on the event loop.
+    # (NFC can shorten a text, so the cheap check allows some slack and the exact one follows.)
+    if len(raw) > 4 * MAX_QUESTION_CHARS:
+        raise errors.question_too_long(MAX_QUESTION_CHARS)
     text = unicodedata.normalize("NFC", raw).strip()
     if not text:
         raise errors.question_empty()

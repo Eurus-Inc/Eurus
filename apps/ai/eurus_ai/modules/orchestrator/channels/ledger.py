@@ -96,7 +96,9 @@ async def mark_delivered(db, ctx: TenantContext, delivery_id: str, platform_mess
 async def mark_failed(
     db, ctx: TenantContext, delivery_id: str, error_kind: str, *, give_up: bool, retry_not_before: datetime | None
 ) -> None:
-    """A refused or failed send. `give_up`: the part is abandoned (its text cleared); else it waits for a retry."""
+    """A refused or failed send. `give_up`: the part is abandoned (its text cleared), and so is every later part of
+    the same reply, in the same transaction: parts go out in order, so once one is given up the rest must never go,
+    not even after a restart (part 3 of 3 alone, to someone who blocked us, helps nobody). Else it waits for a retry."""
     async with db.tenant_tx(ctx) as tx:
         if give_up:
             await tx.execute(
@@ -105,6 +107,15 @@ async def mark_failed(
                           updated_at = now()
                     WHERE delivery_id = %s""",
                 (error_kind, delivery_id),
+            )
+            await tx.execute(
+                """UPDATE chat_deliveries later
+                      SET status = 'abandoned', content = '', retry_not_before = NULL, updated_at = now()
+                     FROM chat_deliveries given_up
+                    WHERE given_up.delivery_id = %s AND later.turn_id = given_up.turn_id
+                      AND later.part_index > given_up.part_index
+                      AND later.status IN ('pending','attempting','failed')""",
+                (delivery_id,),
             )
         else:
             await tx.execute(
@@ -115,10 +126,21 @@ async def mark_failed(
             )
 
 
-async def open_parts(db, ctx: TenantContext, binding: ChannelBinding, *, stale_after_s: int) -> list[Part]:
+async def database_now(db, ctx: TenantContext) -> datetime:
+    """The database's clock, so a cut-off compares with `created_at` on the same clock."""
+    async with db.tenant_tx(ctx) as tx:
+        cur = await tx.execute("SELECT clock_timestamp() AS now")
+        row = await cur.fetchone()
+    return row["now"]
+
+
+async def open_parts(
+    db, ctx: TenantContext, binding: ChannelBinding, *, stale_after_s: int, created_before: datetime | None = None
+) -> list[Part]:
     """The parts of this channel account still to be sent, oldest first, for the recovery after a restart; `due` is
     False for a part still waiting out its back-off. Parts older than `stale_after_s` are abandoned first: an answer
-    a day late helps nobody and would only confuse."""
+    a day late helps nobody and would only confuse. `created_before` leaves out replies this process recorded since
+    it started: their own delivery task sends them, and recovery must not send them a second time."""
     async with db.tenant_tx(ctx) as tx:
         await tx.execute(
             """UPDATE chat_deliveries
@@ -130,15 +152,18 @@ async def open_parts(db, ctx: TenantContext, binding: ChannelBinding, *, stale_a
         cur = await tx.execute(
             f"""SELECT {_COLUMNS}, {_DUE} FROM chat_deliveries
                  WHERE channel = %s AND account_id = %s AND status IN ('pending','attempting','failed')
+                   AND (%s::timestamptz IS NULL OR created_at < %s::timestamptz)
                  ORDER BY created_at, turn_id, part_index""",
-            (binding.channel, binding.account_id),
+            (binding.channel, binding.account_id, created_before, created_before),
         )
         return [_part(r) for r in await cur.fetchall()]
 
 
-async def sweep(chassis, retention_days: int) -> dict[str, int]:
-    """Deletes delivered and abandoned rows older than `retention_days`, for every active tenant whose AI tables are
-    ready. A tenant that fails is logged and skipped, so one broken schema never stops the others."""
+async def sweep(chassis, retention_days: int, stale_after_s: int) -> dict[str, int]:
+    """Abandons parts still open after `stale_after_s` (clearing their text, which is the customer's answer, even
+    when the process never restarts), then deletes delivered and abandoned rows older than `retention_days`, for
+    every active tenant whose AI tables are ready. A tenant that fails is logged and skipped, so one broken schema
+    never stops the others."""
     db = chassis.db
     rows = await db.platform_query("SELECT org_key, org_id::text AS org_id FROM platform.orgs WHERE status = 'active'")
     deleted = 0
@@ -147,6 +172,14 @@ async def sweep(chassis, retention_days: int) -> dict[str, int]:
             continue
         ctx = TenantContext.for_job(r["org_key"], r["org_id"], "orchestrator-delivery-sweep")
         try:
+            async with db.tenant_tx(ctx) as tx:
+                await tx.execute(
+                    """UPDATE chat_deliveries
+                          SET status = 'abandoned', content = '', last_error = 'stale', updated_at = now()
+                        WHERE status IN ('pending','attempting','failed')
+                          AND created_at < now() - make_interval(secs => %s)""",
+                    (stale_after_s,),
+                )
             while True:
                 async with db.tenant_tx(ctx) as tx:
                     cur = await tx.execute(

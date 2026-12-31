@@ -23,7 +23,9 @@ Conversational turn pipeline, SSE streaming, intent, clarification, answer gener
   channel adapter, a result object.
 - Limits: 64 live turns per process, 32 per organization, 3 per person, 5 queued per session; busy rule reject / queue / none; idempotency
   retries join the running turn; a hard timeout of 180 s; exactly one terminal event per turn.
-- Reconnect (600 s, 256 finished turns) and Stop, owner only.
+- Reconnect (600 s, 256 finished turns, at most 64 of one organization's) and Stop, owner only.
+- Shutdown: queued turns end with 503, running turns are stopped and get 10 s to end their logs, before the database
+  closes.
 - Messaging: adapter interface, hub with routing identity first, Markdown-safe splitting, the delivery ledger with
   retries, ordered parts, recovery at start-up and retention; an in-memory loopback adapter.
 - A placeholder runner that ends every turn with EUR-CHAT-5030.
@@ -64,7 +66,9 @@ Actions are for every tenant role except Auditor. Errors: EUR-CHAT-4001, 4002, 4
 `EURUS_ORCHESTRATOR_*`, in `apps/ai/eurus_ai/modules/orchestrator/settings.py`: `MAX_CONCURRENT_TURNS_PER_POD` (64),
 `MAX_TURNS_PER_TENANT` (32),
 `MAX_TURNS_PER_USER` (3), `MAX_QUEUED_PER_SESSION` (5), `TURN_HARD_TIMEOUT_SEC` (180), `SSE_HEARTBEAT_SEC` (15),
-`SSE_RESUME_TTL_SEC` (600), `RETAINED_TURNS` (256), `DELIVERY_MAX_ATTEMPTS` (3), `DELIVERY_RETRY_BASE_SEC` (30),
+`SSE_RESUME_TTL_SEC` (600), `RETAINED_TURNS` (256), `RETAINED_TURNS_PER_TENANT` (64), `SHUTDOWN_WAIT_SEC` (10),
+`DELIVERY_MAX_ATTEMPTS` (3), `DELIVERY_RETRY_BASE_SEC` (30), `DELIVERY_MAX_WAIT_SEC` (300),
+`DELIVERY_SEND_TIMEOUT_SEC` (30),
 `DELIVERY_STALE_AFTER_SEC` (86,400), `DELIVERY_RETENTION_DAYS` (7), `DELIVERY_SWEEP_INTERVAL_S` (3,600).
 
 ## Acceptance checks
@@ -76,8 +80,15 @@ Actions are for every tenant role except Auditor. Errors: EUR-CHAT-4001, 4002, 4
   the process's 65th is 503; a shutting-down process takes no new turns.
 - The same conversation id, retry key and person id in two organizations never meet; a channel account belongs to
   one organization.
-- Reconnect returns only the events after `Last-Event-ID`; Stop ends a running turn as cancelled; another person gets
-  404 for both.
+- Reconnect returns only the events after `Last-Event-ID`; Stop ends a running turn as cancelled, even one that has
+  not started running yet; another person gets 404 for both. A `Last-Event-ID` that is not ours, or ahead of the log,
+  means "from the start".
+- One busy organization cannot push another organization's finished turns out of the reconnect window.
+- The busy rule of a conversation is per person until the conversation store checks ownership (piece 9.4).
+- Messaging: a part given up ends the rest of its reply at once (also after a restart); a platform asking for a wait
+  longer than 5 minutes gets the part given up; a send with no answer in 30 s is an uncertain failure; a message the
+  platform delivers twice is answered once; a too-long message is told so; one account that fails to start does not
+  stop the others; recovery never sends a reply recorded after the process started.
 - A crash, a forgotten end or the hard timeout still ends the turn with an `error` event.
 - On a channel: an unregistered account's message is dropped; messages in one chat are answered in order; a full
   queue gets one notice; long answers arrive as ordered parts within the channel's limit with their formatting intact;
