@@ -1,5 +1,7 @@
 """Registry of the AI-plane modules (the MBD's AI-plane services)."""
 
+import logging
+
 from . import (
     agentruntime,
     connectorhub,
@@ -45,6 +47,21 @@ def bind_modules(chassis) -> None:
         hook = getattr(m, "bind", None)
         if hook is not None:
             hook(chassis)
+
+
+async def stop_modules() -> None:
+    """Gives each module that holds work in memory (the orchestrator's live turns) the chance to end it, before the
+    chassis closes the database. A module that fails to stop is logged, and the others still stop."""
+    for m in MODULES:
+        hook = getattr(m, "stop", None)
+        if hook is None:
+            continue
+        try:
+            await hook()
+        except Exception as err:  # noqa: BLE001 - see the docstring
+            logging.getLogger("eurus_ai.modules").error(
+                "module %s did not stop cleanly: %s", m.info.name, type(err).__name__
+            )
 
 
 def module_details() -> dict:

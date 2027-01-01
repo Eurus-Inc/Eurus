@@ -24,6 +24,8 @@ ROLE_GROUPS: dict[str, tuple[str, ...]] = {
         "LiveAgent",
         "Auditor",
     ),
+    # Everyone who may ask an assistant (every tenant role except Auditor, as the control plane's conversation.use).
+    "chatUsers": ("OrgAdmin", "Admin", "DatasetAdmin", "User", "ExternalUser", "Builder", "LiveAgent"),
     # Operators of the whole platform.
     "platformAdmins": ("PlatformAdmin",),
 }
@@ -47,6 +49,11 @@ PERMISSIONS: dict[str, Rule] = {
     # Direct search over datasets (step 8, D-8c): those who manage datasets and those who build assistants. End users
     # search through an assistant (step 13), never a dataset directly (MBD ADR-105).
     "search.query": Rule("tenant", (*ROLE_GROUPS["datasetManagers"], "Builder")),
+    # The orchestrator's chat routes (decision 0020): ask, reconnect to a turn's stream, Stop. Reading and stopping a
+    # turn is further limited to the person who started it.
+    "chat.turn.create": Rule("tenant", ROLE_GROUPS["chatUsers"]),
+    "chat.turn.read": Rule("tenant", ROLE_GROUPS["chatUsers"]),
+    "chat.turn.cancel": Rule("tenant", ROLE_GROUPS["chatUsers"]),
 }
 
 

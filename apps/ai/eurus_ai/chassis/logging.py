@@ -60,6 +60,11 @@ ALLOWED_FIELDS = (
     "search_form",
     "result_count",
     "no_context_reason",
+    # Orchestrator (decision 0020): which turn, from where, how its reply left; never the question or the chat id.
+    "turn_id",
+    "surface",
+    "delivery",
+    "channel",
 )
 
 _LEVEL_NAMES = {logging.DEBUG: "debug", logging.INFO: "info", logging.WARNING: "warn", logging.ERROR: "error"}
