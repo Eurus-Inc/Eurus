@@ -33,3 +33,4 @@ Per-module extracts are in [`../specs`](../specs).
 | [0017](decisions/0017-ingestion.md) | Ingestion: one lease consumer, index versions behind a pointer, a killable parse child, codes from 1001 |
 | [0018](decisions/0018-retrieval.md) | Retrieval: one statement per embedding space, cosine as the one score, floors per space, no reranker yet |
 | [0020](decisions/0020-orchestrator-entry-points.md) | Orchestrator entry points: many surfaces, one front door, a policy chosen by code |
+| [0021](decisions/0021-step-9-grounded-turn.md) | Step 9: the grounded turn, its contract and the answer lease (writer token, three save outcomes, protocol 1) |

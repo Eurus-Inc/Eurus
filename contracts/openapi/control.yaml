@@ -359,19 +359,25 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
   # Orchestrator-facing. PILOT: called with the user's own token (decision D-4x); the /internal/ prefix must be blocked
-  # at the edge. Step 9 moves these to a service identity.
+  # at the edge. A service identity replaces the user's token before step 12 (decision 0021, D-9j). Since step 9 the
+  # writer also proves itself with a writer token (decision 0021, L1): the user's token alone can no longer renew or
+  # finalize an answer.
   /internal/v1/turns/begin:
     post:
       summary: Start a turn (ask, regenerate or edit); stores the question and reserves the answer, which is the turn lock
       description: >-
         One transaction. clientRequestId makes it safe to retry: the same body replays the first result (200,
-        replayed true) with the current state; a different body gives 422 EUR-API-0422. conversationId "new" creates
+        replayed true) with the current state; a different body gives 422 EUR-API-0422. The writer token is not part
+        of the body's fingerprint, so a retry from another process (which makes another token) still replays; a
+        replay never replaces the stored token hash, and its reply says whether the token matches (writerMatches). conversationId "new" creates
         the conversation in the same step. While an answer is being written in the conversation: 409 EUR-CHAT-4091 with
         activeTurnId and activeMessageId. An answer whose lease ran out is taken over first (marked failed,
         EUR-CHAT-5040). Regenerate (which is also Retry) targets an answer of the latest question; at most 3 variants
         (409 EUR-CHAT-4096). Edit targets the latest question; the old one is kept as an earlier version. 409
         EUR-CHAT-4093 for any other target, EUR-CHAT-4097 past 500 turns, EUR-CHAT-4092 for a closed conversation.
         A question longer than the tenant limit gives 400 EUR-CHAT-4002; an empty one 400 EUR-CHAT-4001.
+        The reply carries the conversation's datasets and mode, read in the same transaction as the lock, so the
+        writer searches exactly what the conversation allows (decision 0021, A1).
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnBegin' } } } }
       responses:
         '201': { description: Turn started, content: { application/json: { schema: { $ref: '#/components/schemas/TurnBegun' } } } }
@@ -382,12 +388,24 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
   /internal/v1/messages/{messageId}/heartbeat:
     post:
-      summary: Renew the 60-second lease (send every 20 s); the reply says whether Stop was requested
+      summary: Renew the 60-second lease (send every 15 s); the reply says whether Stop was requested
+      description: >-
+        Only the writer: the body carries the writer token given in begin (a wrong or missing token is the same 409 as
+        a lost lease, so nothing is revealed). The writer may send the text released so far; if the writer then dies,
+        the sweeper keeps that text on the failed answer (left out of the history the model sees). The writer counts
+        its lease from when it SENT the last renewal that succeeded, gives up 10 s before the lease could end, and
+        stops renewing at the turn's hard limit (180 s by default) even if its work has not stopped (decision 0021,
+        L3, L7). 404 means the conversation was deleted or is not the caller's: stop at once and finalize nothing.
+        The lease is checked against the clock at the moment of the check (clock_timestamp(), not the transaction's
+        start), so an answer that a reader has seen as expired can never be renewed or finalized afterwards. A
+        heartbeat never shortens a lease, and one older than the last stored (a lower `beat`) changes nothing.
       parameters: [ { $ref: '#/components/parameters/messageId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnHeartbeat' } } } }
       responses:
         '200': { description: Renewed, content: { application/json: { schema: { type: object, properties: { messageId: { type: string, format: uuid }, leaseExpiresAt: { type: string, format: date-time }, cancelRequested: { type: boolean } } } } } }
+        '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
-        '409': { description: 'EUR-CHAT-4095: finished, taken over, or the lease already ran out; stop writing', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
+        '409': { description: 'EUR-CHAT-4095: finished, taken over, the lease already ran out, or not this writer; stop writing', content: { application/problem+json: { schema: { $ref: ../schemas/problem.schema.json } } } }
   /internal/v1/messages/{messageId}/request-cancel:
     post:
       summary: Stop. Sets the flag and sends NOTIFY on channel eurus_turn_cancel; an answer already finished is unchanged
@@ -399,9 +417,16 @@ paths:
     patch:
       summary: Finalize an answer, exactly once, while holding its lease
       description: >-
-        A retried finalize with the same content gives 200 with replayed true; different content, a lost lease or an
-        answer already finished gives 409 EUR-CHAT-4095 and the stored answer is unchanged. A completed answer becomes
-        the selected variant; failed and cancelled ones are kept but left out of history.
+        Only the writer (writer token in the body, as for heartbeat). A retried finalize with the same content gives
+        200 with replayed true; different content, a lost lease, another writer or an answer already finished gives 409
+        EUR-CHAT-4095 and the stored answer is unchanged. A completed answer becomes the selected variant; failed and
+        cancelled ones are kept but left out of history. When the body itself is refused (400), the writer sends one
+        fallback finalize: status failed, errorCode EUR-CHAT-5033, no text (decision 0021); the client then gets the
+        `error` event EUR-CHAT-5033 with persistence saved. The text must not contain NUL or lone surrogate
+        characters (400). The lease is checked as for heartbeat. Before it sends finalize, the writer stops its
+        heartbeat and waits for a renewal in flight; a 409 on a heartbeat sent before finalize is settled by
+        finalize's own reply. 404: the conversation was deleted (the client gets finishReason conversation_deleted,
+        persistence superseded). 401: the person's token expired (persistence unconfirmed).
       parameters: [ { $ref: '#/components/parameters/messageId' } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TurnFinalize' } } } }
       responses:
@@ -525,6 +550,18 @@ components:
         title: { type: string, maxLength: 300 }
         page: { type: integer, minimum: 1 }
         snippet: { type: string, maxLength: 500 }
+        # Added for step 9 (decision 0021, A2): the MBD citation object (§17.5.3) and the Sources panel (step 17).
+        contextId: { type: string, format: uuid }
+        documentVersion: { type: integer, minimum: 1 }
+        pages: { type: object, required: [from, to], additionalProperties: false, properties: { from: { type: integer, minimum: 1 }, to: { type: integer, minimum: 1 } } }
+        section: { type: string, maxLength: 300 }
+        score: { type: number, minimum: 0, maximum: 1 }
+        indexedAt: { type: string, format: date-time }
+        uri: { type: string, maxLength: 2000 }
+        sourceType: { type: string, enum: [document] }
+      description: >-
+        The writer stores the stream's citation (TurnCitation in contracts/openapi/ai.yaml) without its null fields;
+        a reader puts them back as null.
     Message:
       type: object
       required: [id, conversationId, turnId, seq, role, status, text, format, createdAt]
@@ -535,11 +572,16 @@ components:
         seq: { type: integer }
         turnNo: { type: [integer, 'null'] }
         role: { type: string, enum: [user, assistant] }
-        status: { type: string, enum: [completed, streaming, failed, cancelled, blocked, retracted] }
+        status:
+          type: string
+          enum: [completed, streaming, failed, cancelled, blocked, retracted]
+          description: >-
+            An answer still marked streaming whose lease has run out reads as failed with finishReason lease_expired,
+            at once, without waiting for the sweeper (decision 0021, L6)
         text: { type: string }
         format: { type: string, enum: [markdown, plain] }
         answerStatus: { type: [string, 'null'], description: Answers only }
-        finishReason: { type: [string, 'null'], description: 'Answers only: stop, length, no_answer, cancelled, error, lease_expired' }
+        finishReason: { type: [string, 'null'], description: 'Answers only: stop, length, truncated, no_answer, refusal, content_filter, cancelled, error, lease_expired' }
         errorCode: { type: [string, 'null'], description: Answers only, when failed }
         citations: { type: array, items: { $ref: '#/components/schemas/Citation' }, description: Answers only }
         variant: { type: object, description: Answers only, properties: { index: { type: integer, minimum: 1, maximum: 3 }, count: { type: [integer, 'null'] }, selected: { type: boolean } } }
@@ -560,7 +602,7 @@ components:
         updatedAt: { type: [string, 'null'], format: date-time }
     TurnBegin:
       type: object
-      required: [clientRequestId, kind, conversationId, assistantMessageId]
+      required: [clientRequestId, kind, conversationId, assistantMessageId, writerToken]
       additionalProperties: false
       description: >-
         ask needs turnId and userMessage (and newConversation when conversationId is "new"); regenerate needs
@@ -583,6 +625,15 @@ components:
         userMessage: { type: object, required: [id, text], additionalProperties: false, properties: { id: { type: string, format: uuid }, text: { type: string, minLength: 1, maxLength: 32000 } } }
         assistantMessageId: { type: string, format: uuid }
         targetMessageId: { type: string, format: uuid }
+        writerToken:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: >-
+            Decision 0021, L1. HMAC-SHA256(secret, orgKey + ":" + assistantMessageId), base64url without padding, where
+            the secret is at least 32 random bytes made when the writer's process starts; so a retried begin from the
+            same process sends the same token. The store keeps only its SHA-256 (taken from the first begin; a replay
+            never replaces it), leaves it out of the request fingerprint, and requires the token on heartbeat and
+            finalize. It is never sent back.
     TurnBegun:
       type: object
       properties:
@@ -595,16 +646,38 @@ components:
         sessionNumber: { type: integer }
         questionNumber: { type: integer }
         replayed: { type: boolean }
-    TurnFinalize:
+        writerMatches:
+          type: boolean
+          description: >-
+            False on a replay whose writer token differs from the stored one: this writer does not own the answer and
+            must not renew or finalize it. If the answer is still being written the client gets 409 EUR-CHAT-4091
+            with Retry-After; if it has ended, the client gets the replay (replayed true)
+        conversation:
+          type: object
+          description: Read in the same transaction as the lock (decision 0021, A1)
+          properties:
+            datasetIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+            mode: { type: string, enum: [standard, quick, playground] }
+            status: { type: string }
+    TurnHeartbeat:
       type: object
-      required: [status]
+      required: [writerToken]
       additionalProperties: false
       properties:
+        writerToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        beat: { type: integer, minimum: 1, description: 'Counts up from 1 per answer; an older beat than the stored one changes nothing' }
+        textSoFar: { type: string, maxLength: 64000, description: The text released to the user so far (no NUL) }
+    TurnFinalize:
+      type: object
+      required: [status, writerToken]
+      additionalProperties: false
+      properties:
+        writerToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: The writer token given in begin }
         status: { type: string, enum: [completed, failed, cancelled] }
         text: { type: string, maxLength: 64000, default: '' }
         format: { type: string, enum: [markdown, plain], default: markdown }
         answerStatus: { type: string, enum: [answered, no_answer, clarify, refused, handoff, action, unavailable] }
-        finishReason: { type: string, description: 'completed: stop (default), length, no_answer; failed: error; cancelled: cancelled' }
+        finishReason: { type: string, description: 'completed: stop (default), length, truncated, no_answer, refusal, content_filter; failed: error; cancelled: cancelled' }
         errorCode: { type: string, pattern: '^EUR-[A-Z]+-[0-9]{4}$', description: Required when failed, not allowed otherwise }
         citations: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Citation' } }
         answerMeta:
@@ -620,4 +693,6 @@ components:
             latencyMs: { type: integer, minimum: 0 }
             firstTokenMs: { type: integer, minimum: 0 }
             retrievedChunks: { type: integer, minimum: 0 }
-            usage: { type: object, additionalProperties: false, properties: { inputTokens: { type: integer, minimum: 0 }, outputTokens: { type: integer, minimum: 0 } } }
+            usage: { type: object, additionalProperties: false, properties: { inputTokens: { type: integer, minimum: 0 }, outputTokens: { type: integer, minimum: 0 }, estimated: { type: boolean } } }
+            stopCause: { type: string, enum: [user, client_disconnected, shutdown, deadline, lease_lost], description: Why the answer was stopped early (decision 0021, L9) }
+            protocol: { type: integer, minimum: 1, description: The wire protocol of the turn }

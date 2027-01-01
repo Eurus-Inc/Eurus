@@ -299,24 +299,40 @@ paths:
         '504': { $ref: '#/components/responses/Problem' }
   /api/v1/chat/conversations/{conversationId}/turns:
     post:
-      summary: Ask a question in a conversation; the answer is streamed or returned whole (decision 0020)
+      summary: Ask a question in a conversation; the answer is streamed or returned whole (protocol 1; decisions 0020, 0021)
       description: >-
         The entry point for the web app and API callers (MBD §17.5). The surface is the token's `eurus.ctx` claim
         (default `api`), never the body: `web` and `api` may ask here; `playground`, `external` and `widget` are listed
         and refused with EUR-CHAT-4031 until their steps; any other channel is EUR-CHAT-4031. `Accept` picks the
         delivery: `text/event-stream` for the stream (every surface), `application/json` for the whole result (`api`
-        only); anything else is EUR-API-0415. One answer at a time per conversation (EUR-CHAT-4091 with
-        `activeTurnId`); a retry with the same Idempotency-Key joins the running turn, the same key with another
-        question is EUR-API-0422. At most 3 answers running per person (EUR-CHAT-4291), 32 per organization (EUR-CHAT-4294)
-        and 64 per process (503).
-        Until the answer pipeline is built (step 9 piece 9.4) every turn ends with the `error` event EUR-CHAT-5030.
+        only); anything else, `*/*` included, is EUR-API-0415. Refusals come before the stream opens, as plain
+        problem+json with a real status: one answer at a time per conversation (409 EUR-CHAT-4091 with
+        `activeTurnId`, and `Retry-After` when the turn runs on another server); a retry with the same
+        Idempotency-Key joins the running turn, the same key with another question is 422 EUR-API-0422; at most 3
+        answers running per person (EUR-CHAT-4291), 32 per organization (EUR-CHAT-4294) and 64 per server (503).
+        The conversation store's begin runs before the response opens, so its refusals (409 EUR-CHAT-4091 from
+        another server, 409 EUR-CHAT-4092 for a closed conversation, 404) are plain problem+json too.
+        A retry whose turn has already ended is answered without re-running it: the stream sends `turn.started` and
+        `turn.completed` with `replayed: true` and NO text (read the answer with GET /api/v1/chat/turns/{turnId}).
+        These two frames carry no `id:` line: a replay that is cut off is asked again with the same POST, never
+        resumed. JSON callers get the stored result. Until the answer pipeline lands (step 9 piece 9.4) every turn ends with
+        the `error` event EUR-CHAT-5030.
+
+
+        Reading the stream: use a fetch-based SSE reader. The browser's EventSource cannot send the bearer token and
+        treats a server event named `error` like a broken connection. A gap in the `id` sequence numbers, or the
+        stream closing before `turn.completed` or `error`, means "reconnect with Last-Event-ID"; a client ignores
+        event names it does not know.
       parameters:
         - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
         - name: Idempotency-Key
           in: header
           required: true
           schema: { type: string, format: uuid }
-          description: The client's id for this question; a retry with the same key joins the same turn
+          description: >-
+            The client's id for this question (a UUIDv7 within 24 h of now, else 400 EUR-API-0400); a retry with the
+            same key joins or reports the same turn. The turn's ids are derived from the organization, the person and
+            this key, so a retry repeats the same request and two people's keys never meet.
       requestBody:
         required: true
         content:
@@ -325,13 +341,15 @@ paths:
       responses:
         '200':
           description: >-
-            The stream, or the whole result. A stream starts with `retry: 3000`, then events with `id: <turnId>:<seq>`
-            (gap-free from 1) and one line of JSON each, a `: ping` after 15 s with nothing new, and ends with exactly
-            one `turn.completed` or `error`. Events: `turn.started`, `status`, `delta`, `citation`, `retract`,
-            `turn.completed`, `error` (a problem object); a client ignores names it does not know. Header
-            X-Eurus-Turn-Id names the turn.
+            The stream, or the whole result. A stream starts with `retry: 3000`, then events with
+            `id: <turnId>:<seq>` (seq gap-free from 1) and one line of JSON each, a `: ping` after 15 s with nothing
+            new, and ends with exactly one `turn.completed` or `error`, then a clean close. Events and their data:
+            `turn.started` (TurnStarted), `status` (TurnStatus), `delta` (TurnDelta), `citation` (TurnCitation),
+            `retract` (TurnRetract), `turn.completed` (TurnCompleted), `error` (TurnFailed). Header X-Eurus-Turn-Id
+            names the turn and X-Eurus-Protocol its protocol version.
           headers:
             X-Eurus-Turn-Id: { schema: { type: string, format: uuid } }
+            X-Eurus-Protocol: { schema: { type: integer, const: 1 } }
           content:
             text/event-stream:
               schema: { type: string }
@@ -340,6 +358,7 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -347,13 +366,35 @@ paths:
         '500': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
         '504': { $ref: '#/components/responses/Problem' }
+  /api/v1/chat/turns/{turnId}:
+    get:
+      summary: How a turn ended, and its stored answer (piece 9.1; decision 0021)
+      description: >-
+        For the person who started the turn; anyone else, and an unknown turn, get 404 EUR-CHAT-4041. Read from the
+        turn trace (no text) and the conversation store (the answer). While the turn runs, `turn.status` is
+        `running` and `message` is the answer being written. A turn whose writer died reads as `lost` (and its
+        answer as failed) as soon as its lease has run out, without waiting for a sweep.
+      parameters:
+        - { name: turnId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The turn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TurnRecord' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/chat/turns/{turnId}/events:
     get:
-      summary: Reconnect to a turn's stream (decision 0020)
+      summary: Reconnect to a turn's stream (decisions 0020, 0021)
       description: >-
         Every event after `Last-Event-ID: <turnId>:<seq>` (all of them without it), then the live ones. Only the person
-        who started the turn; anyone else, an unknown turn, or one that ended more than 600 s ago (or ran in another
-        process) gets 404 EUR-CHAT-4041: then read the stored answer.
+        who started the turn; anyone else, an unknown turn, or one that ended more than 600 s ago (or ran on another
+        server) gets 404 EUR-CHAT-4041: then read the turn with GET /api/v1/chat/turns/{turnId}.
       parameters:
         - { name: turnId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
@@ -363,16 +404,23 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /api/v1/chat/turns/{turnId}:cancel:
     post:
-      summary: Stop a turn (decision 0020)
+      summary: Stop a turn (decisions 0020, 0021)
       description: >-
-        Only the person who started it (anyone else gets 404). A running turn ends with `turn.completed` and
-        `finishReason: cancelled`; a queued one is cancelled at once; a turn that has already ended is left as it was
-        and its end is returned.
+        Only the person who started it (anyone else gets 404). A running turn ends with `turn.completed`,
+        `finishReason: cancelled` and the text released so far; a queued one is cancelled at once. A Stop that arrives
+        after the model finished but before the answer was saved changes nothing: the completed answer wins. Stop is a
+        flag the writer checks between steps: a save already sent is never interrupted, and the terminal event
+        reports what the save's reply says. A turn
+        that has already ended is left as it was and its end is returned. Stop reaches a turn on another server
+        through the conversation store (piece 9.5).
       parameters:
         - { name: turnId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -386,9 +434,12 @@ paths:
                 properties:
                   turnId: { type: string, format: uuid }
                   status: { type: string, enum: [cancelling, cancelled, completed, failed] }
+        '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -481,19 +532,222 @@ components:
           properties:
             channel: { type: string, maxLength: 32, description: 'Optional; must equal the token''s channel claim' }
             clientTurnId: { type: string, format: uuid, description: Optional; must equal the Idempotency-Key }
-            timezone: { type: string, maxLength: 64 }
+            timezone: { type: string, maxLength: 64, description: 'An IANA name; sets "today" in the prompt (else UTC)' }
             appVersion: { type: string, maxLength: 64 }
-    TurnResult:
+    AnswerStatus:
+      type: [string, 'null']
+      enum: [answered, no_answer, refused, null]
+      description: What kind of answer was given; null for a turn that was cancelled before any answer, or failed
+    FinishReason:
+      type: [string, 'null']
+      enum: [stop, length, truncated, no_answer, refusal, content_filter, cancelled, conversation_deleted, null]
+      description: >-
+        Why the answer ended: stop (the model finished), length (the output token limit), truncated (the generation
+        time limit, 60 s), no_answer, refusal and content_filter (the model or provider declined; the answer is a
+        completed `refused` one), cancelled (Stop), conversation_deleted (the conversation was deleted while the answer
+        was written; nothing is saved). null on `error`.
+    NoAnswerReason:
+      type: [string, 'null']
+      enum: [no_context, datasets_unavailable, model_abstained, null]
+      description: >-
+        Set when answerStatus is no_answer. no_context: the search found nothing relevant (no model call was made);
+        datasets_unavailable: the assistant's datasets could not be searched at all; model_abstained: the model wrote
+        the no-answer marker.
+    Persistence:
+      type: string
+      enum: [saved, unconfirmed, superseded, none]
+      description: >-
+        How the answer's save ended. none: nothing was begun in the conversation store (the turn ended before begin,
+        begin itself was refused, or the surface keeps no conversation: messaging, eval). saved: the store took it,
+        including the fallback failed answer EUR-CHAT-5033 after a refused finalize. unconfirmed: we could not confirm the save
+        and gave up (reload the conversation later; the store marks the answer failed once its lease runs out).
+        superseded: someone else ended the answer first (the sweeper, or the conversation was deleted); nothing of
+        this turn was saved.
+    StopCause:
+      type: [string, 'null']
+      enum: [user, client_disconnected, shutdown, deadline, lease_lost, conversation_deleted, null]
+      description: Why the turn was stopped early; null when it was not stopped
+    TurnStarted:
       type: object
-      required: [turnId, surface, status, answerStatus, finishReason, text, citations]
+      required: [turnId, conversationId, surface, protocol, userMessageId, assistantMessageId, assistantVersion,
+                 variantIndex, traceId, replayed]
       properties:
         turnId: { type: string, format: uuid }
-        surface: { type: string, enum: [web, api, playground, external, widget] }
+        conversationId: { type: [string, 'null'], format: uuid }
+        surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
+        protocol: { type: integer, const: 1, description: The wire protocol of this turn; fixed for its whole life }
+        userMessageId: { type: [string, 'null'], format: uuid }
+        assistantMessageId: { type: [string, 'null'], format: uuid }
+        assistantVersion: { type: 'null', description: Null until assistants exist (step 13) }
+        variantIndex: { type: [integer, 'null'], minimum: 1, maximum: 3 }
+        traceId: { type: [string, 'null'], maxLength: 64 }
+        replayed:
+          type: boolean
+          description: >-
+            True when this request repeated a turn that had already ended: no text follows; read the answer with
+            GET /api/v1/chat/turns/{turnId}
+    TurnStatus:
+      type: object
+      required: [stage, label]
+      properties:
+        stage: { type: string, enum: [retrieving, generating] }
+        label: { type: string, maxLength: 200, description: 'Text to show, for example "Searching your sources"' }
+    TurnDelta:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, description: The next piece of released answer text; append it }
+    TurnCitation:
+      type: object
+      required: [marker, contextId, documentId, datasetId, documentVersion, title, uri, page, pages, section, snippet,
+                 score, sourceType, indexedAt]
+      description: Sent once per source, when its marker is first released in the text
+      properties:
+        marker: { type: integer, minimum: 1, description: 'The number used in the text, as in [1]' }
+        contextId: { type: string, format: uuid, description: The first chunk of the source }
+        documentId: { type: string, format: uuid }
+        datasetId: { type: string, format: uuid }
+        documentVersion: { type: integer, minimum: 1 }
+        title: { type: string, maxLength: 300 }
+        uri: { type: [string, 'null'], maxLength: 2000 }
+        page: { type: [integer, 'null'], minimum: 1 }
+        pages:
+          type: [object, 'null']
+          required: [from, to]
+          properties: { from: { type: integer, minimum: 1 }, to: { type: integer, minimum: 1 } }
+        section: { type: [string, 'null'], maxLength: 300 }
+        snippet: { type: string, maxLength: 500 }
+        score: { type: number, minimum: 0, maximum: 1 }
+        sourceType: { type: string, enum: [document] }
+        indexedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When this version of the document was indexed (for freshness); null until ingestion exposes it
+    TurnRetract:
+      type: object
+      required: [reason, replacementText]
+      description: Replace everything shown so far with replacementText (a late "I don't know"); citations are dropped
+      properties:
+        reason: { type: string, enum: [no_answer] }
+        replacementText: { type: string, maxLength: 4000 }
+    TurnCompleted:
+      type: object
+      required: [turnId, messageId, answerStatus, finishReason, noAnswerReason, stopCause, groundedness, citations,
+                 invalidMarkers, usage, latencyMs, persistence, textSha256, textLength, replayed]
+      description: >-
+        The last event of a turn that ended with an answer, a no-answer, a refusal or a Stop. Sent only after the save
+        was settled (see persistence).
+      properties:
+        turnId: { type: string, format: uuid }
+        messageId: { type: [string, 'null'], format: uuid }
+        answerStatus: { $ref: '#/components/schemas/AnswerStatus' }
+        finishReason: { $ref: '#/components/schemas/FinishReason' }
+        noAnswerReason: { $ref: '#/components/schemas/NoAnswerReason' }
+        stopCause: { $ref: '#/components/schemas/StopCause' }
+        groundedness: { type: 'null', description: Null until the groundedness check exists (step 16) }
+        citations: { type: integer, minimum: 0, description: Sources cited in the text }
+        invalidMarkers: { type: integer, minimum: 0, description: 'Markers removed because no such source exists' }
+        usage:
+          type: [object, 'null']
+          properties:
+            inputTokens: { type: integer, minimum: 0 }
+            outputTokens: { type: integer, minimum: 0 }
+            estimated: { type: boolean, description: True when counted locally (after a Stop) }
+        latencyMs:
+          type: object
+          required: [ttft, total]
+          properties:
+            ttft: { type: [integer, 'null'], minimum: 0, description: Time to the first released text }
+            total: { type: integer, minimum: 0 }
+        persistence: { $ref: '#/components/schemas/Persistence' }
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+          description: >-
+            Present exactly when persistence is unconfirmed: the conversation is still locked by this answer; wait this
+            long before asking the next question. Counted from the last renewal the writer SENT, plus the 60 s lease,
+            plus the 5 s a renewal may take to arrive, rounded up, so it is never short
+        textSha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            SHA-256 (hex), over UTF-8, of the released text, which is exactly the text sent to the store (it is cleaned,
+            without NUL or lone surrogates, before it is released). A client whose own deltas hash differently reads
+            the turn
+        textLength: { type: integer, minimum: 0, description: 'Length of the released text in Unicode code points (not UTF-16 units: in JavaScript, [...text].length)' }
+        replayed: { type: boolean, description: True when this request repeated a turn that had already ended }
+    TurnFailed:
+      description: >-
+        The last event of a turn that failed: the problem object, plus how the save ended. Never raw provider text;
+        the model's own error code stays in the trace and the log.
+      allOf:
+        - $ref: ../schemas/problem.schema.json
+        - type: object
+          required: [turnId, persistence]
+          properties:
+            turnId: { type: string, format: uuid }
+            persistence: { $ref: '#/components/schemas/Persistence' }
+            retryAfterSeconds:
+              type: integer
+              minimum: 1
+              description: >-
+                With persistence unconfirmed, how long the conversation stays locked (as in TurnCompleted); otherwise
+                the problem's own hint for when asking again may succeed
+            stopCause: { $ref: '#/components/schemas/StopCause' }
+    TurnResult:
+      type: object
+      required: [turnId, surface, protocol, status, answerStatus, finishReason, noAnswerReason, text, citations,
+                 persistence, textSha256]
+      description: The whole result, for API callers that asked for JSON. A failed turn is a problem+json reply instead
+      properties:
+        turnId: { type: string, format: uuid }
+        surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
+        protocol: { type: integer, const: 1 }
         status: { type: string, enum: [completed, cancelled] }
-        answerStatus: { type: [string, 'null'] }
-        finishReason: { type: [string, 'null'] }
+        answerStatus: { $ref: '#/components/schemas/AnswerStatus' }
+        finishReason: { $ref: '#/components/schemas/FinishReason' }
+        noAnswerReason: { $ref: '#/components/schemas/NoAnswerReason' }
         text: { type: string, description: The released answer text }
-        citations: { type: array, items: { type: object } }
+        citations: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/TurnCitation' } }
+        persistence: { $ref: '#/components/schemas/Persistence' }
+        textSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        replayed: { type: boolean }
+    TurnRecord:
+      type: object
+      required: [turn, message]
+      properties:
+        turn:
+          type: object
+          required: [turnId, conversationId, messageId, surface, protocol, status, answerStatus, finishReason,
+                     noAnswerReason, stopCause, errorCode, persistence, citations, invalidMarkers, latencyMs,
+                     createdAt, finishedAt]
+          properties:
+            turnId: { type: string, format: uuid }
+            conversationId: { type: [string, 'null'], format: uuid, description: Null on surfaces without a conversation (messaging, eval) }
+            messageId: { type: [string, 'null'], format: uuid, description: Null when nothing was begun }
+            surface: { type: string, enum: [web, api, playground, external, widget, teams, messaging, desk_helper, workflow, schedule, eval] }
+            protocol: { type: integer, const: 1 }
+            status: { type: string, enum: [running, completed, failed, cancelled, lost] }
+            answerStatus: { $ref: '#/components/schemas/AnswerStatus' }
+            finishReason: { $ref: '#/components/schemas/FinishReason' }
+            noAnswerReason: { $ref: '#/components/schemas/NoAnswerReason' }
+            stopCause: { $ref: '#/components/schemas/StopCause' }
+            errorCode: { type: [string, 'null'], pattern: '^EUR-[A-Z]+-[0-9]{4}$' }
+            persistence: { type: [string, 'null'], enum: [saved, unconfirmed, superseded, none, null], description: Null while running }
+            citations: { type: integer, minimum: 0 }
+            invalidMarkers: { type: integer, minimum: 0 }
+            latencyMs:
+              type: object
+              properties:
+                ttft: { type: [integer, 'null'], minimum: 0 }
+                total: { type: [integer, 'null'], minimum: 0 }
+            createdAt: { type: string, format: date-time }
+            finishedAt: { type: [string, 'null'], format: date-time }
+        message:
+          type: [object, 'null']
+          description: >-
+            The stored answer, in the conversation store's Message shape (contracts/openapi/control.yaml); null when
+            nothing was saved
   responses:
     Problem:
       description: An RFC 9457 problem
